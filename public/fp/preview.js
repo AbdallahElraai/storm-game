@@ -1,8 +1,12 @@
-// Stormline first-person preview: drive the chase truck, step out, film the storm.
+// Stormline first-person preview: start at HQ, drive the chase truck, step out with your gadgets, film the storm.
 import * as THREE from 'three';
 import { FPWorld } from './world.js';
 import { Tornado, Truck, Walker } from './physics.js';
 import { drawGauges, drawRadar } from './truck.js';
+import { Debris } from './storm.js';
+import { Chaser, LOOK_OPTIONS } from './character.js';
+import { Gadgets, Tapes, Recorder, SLOTS } from './gadgets.js';
+import { HQ, Progress, Panels, PAINTS, money, tapesPanel, achievementsPanel, garagePanel, lockerPanel } from './hq.js';
 const T = globalThis.StormTerrain;
 
 const $ = (id) => document.getElementById(id);
@@ -10,41 +14,80 @@ const canvas = $('c');
 const world = new FPWorld(canvas, localStorage.getItem('sl_quality') || 'high');
 await world.build(p => { $('bar').style.width = Math.round(p * 100) + '%'; });
 
+const progress = new Progress();
+const hq = new HQ(world, progress);
+const panels = new Panels();
+const debris = new Debris(world.scene);
 const tornado = new Tornado(7);
 tornado.pos.set(420, 0, 700); tornado.vel.set(-5, 0, -3); tornado.vmax = 80; tornado.vnow = 70;
 const truck = new Truck();
 const walker = new Walker();
 const V = world.truck; // visual truck
+const chaser = new Chaser(progress.look); world.scene.add(chaser.root);
+const gadgets = new Gadgets(world);
+const recorder = new Recorder(canvas);
+const stock = { probe: 0, medkit: 0 };   // what is in the truck bed right now
+
+// park the truck in the HQ bay and start on foot beside it
+function parkInBay() { truck.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hq.bay.yaw); truck.pos.set(hq.bay.x, T.height(hq.bay.x, hq.bay.z) + 1.0, hq.bay.z); truck.vel.set(0, 0, 0); truck.ang.set(0, 0, 0); truck.anchored = false; }
+parkInBay();
+walker.pos.set(hq.bay.x + 6.5, T.HQ.floor, hq.bay.z + 3.5);
 
 // ---------- state ----------
-let mode = 'drive';                 // 'drive' | 'walk'
-let yaw = 0, pitch = -0.05;         // in the cab these are relative to the truck
+let mode = 'walk';                  // 'drive' | 'walk'
+let yaw = Math.atan2(-6.5, -3.5), pitch = -0.12;
 let lean = 0, leanOn = false;
-let camOn = false, rec = false, footage = 0, zoom = 0;
+let camOn = false, rec = false, zoom = 0, tape = null;
+let mdx = 0, mdy = 0, lockerView = false, deadT = 0;
 const keys = new Set();
 let locked = false;
+let stats = {};
+
+function applyProgress() {
+  stats = progress.stats();
+  truck.power = stats.power; truck.gripMul = stats.grip; truck.armor = stats.armor; truck.hasAnchors = stats.anchors;
+  V.setPaint(PAINTS[progress.paint][1]);
+  chaser.apply(progress.look); chaser.setFirstPerson(!lockerView);
+  gadgets.setLook(LOOK_OPTIONS.skin[progress.look.skin], LOOK_OPTIONS.topColor[progress.look.topColor]);
+  hq.refreshBoards(); updateGearVisuals(); hud();
+}
+function restock() { stock.probe = stats.probes; stock.medkit = stats.medkits; updateGearVisuals(); }
+function updateGearVisuals() { V.gear.probes.forEach((p, i) => p.visible = i < stock.probe); V.gear.medkit.visible = stock.medkit > 0; }
+applyProgress(); restock(); gadgets.inv.medkit = 1;
 
 // ---------- input ----------
-canvas.addEventListener('click', () => { if (!locked) canvas.requestPointerLock(); });
+canvas.addEventListener('click', () => { if (!locked && !panels.open) canvas.requestPointerLock(); });
 $('start').addEventListener('click', () => { $('start').parentElement.style.display = 'none'; canvas.requestPointerLock(); startAudio(); });
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; $('paused').style.display = locked || $('intro').style.display !== 'none' ? 'none' : 'flex'; });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; showPaused(); });
+function showPaused() { $('paused').style.display = locked || panels.open || $('intro').style.display !== 'none' ? 'none' : 'flex'; }
 $('paused').addEventListener('click', () => canvas.requestPointerLock());
 document.addEventListener('mousemove', e => {
   if (!locked) return; const k = 0.0022 * (camOn ? 0.45 : 1);
+  mdx += e.movementX; mdy += e.movementY;
   yaw -= e.movementX * k; pitch -= e.movementY * k;
   pitch = THREE.MathUtils.clamp(pitch, -1.35, 1.35);
   if (mode === 'drive') { yaw = THREE.MathUtils.clamp(yaw, -2.3, 2.3); pitch = THREE.MathUtils.clamp(pitch, -0.9, 0.7); }
 });
-document.addEventListener('mousedown', e => { if (!locked) return; if (e.button === 2) { camOn = true; } if (e.button === 0 && camOn) { rec = !rec; } });
-document.addEventListener('mouseup', e => { if (e.button === 2) { camOn = false; rec = false; } });
+document.addEventListener('mousedown', e => {
+  if (!locked) return;
+  if (e.button === 2) { camOn = true; if (mode === 'walk') gadgets.select(0); }
+  if (e.button === 0) { if (camOn) setRec(!rec); else if (mode === 'walk') gadgets.use(walker, tornado); }
+});
+document.addEventListener('mouseup', e => { if (e.button === 2) { camOn = false; setRec(false); } });
 document.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
+  if (panels.open) return;
   keys.add(e.code);
   if (e.repeat) return;
-  if (e.code === 'KeyE') toggleVehicle();
+  if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyT') takeGear();
+  if (e.code === 'KeyF' && mode === 'walk') gadgets.toggleLight();
+  if (e.code === 'KeyL') { V.lights.head.visible = !V.lights.head.visible; V.lights.headMat.emissiveIntensity = V.lights.head.visible ? 1.4 : 0.1; }
+  if (e.code === 'KeyG' && mode === 'drive') { if (!truck.hasAnchors) toast('Ground anchors are an upgrade in the HQ garage'); else if (truck.setAnchors(!truck.anchored)) toast(truck.anchored ? 'Anchors down' : 'Anchors up'); else toast('Stop the truck first'); }
+  if (/^Digit[1-5]$/.test(e.code) && mode === 'walk') gadgets.select(Number(e.code.slice(5)) - 1);
   if (e.code === 'KeyM' && mode === 'drive') leanOn = !leanOn;
   if (e.code === 'KeyR') { truck.reset(); }
-  if (e.code === 'KeyN') { tornado.respawnNear(truck.pos); }
+  if (e.code === 'KeyN') { tornado.respawnNear(truck.pos); toast('A new storm is forming'); }
   if (e.code === 'KeyQ') { const order = ['low', 'medium', 'high']; const q = order[(order.indexOf(world.quality) + 1) % 3]; world.setQuality(q); localStorage.setItem('sl_quality', q); toast('Graphics: ' + q); }
   if (e.code === 'KeyH') $('help').classList.toggle('hide');
 });
@@ -52,31 +95,74 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 addEventListener('resize', () => world.resize());
 
-function toggleVehicle() {
-  if (mode === 'drive') {
-    if (Math.abs(truck.speed) > 4) { toast('Slow down before you get out'); return; }
-    const left = new THREE.Vector3(1, 0, 0).applyQuaternion(truck.quat); left.y = 0; left.normalize();
-    walker.pos.copy(truck.pos).addScaledVector(left, 2.5); walker.pos.y = T.height(walker.pos.x, walker.pos.z);
-    walker.vel.set(0, 0, 0);
-    const f = truck.forward(new THREE.Vector3()); yaw = Math.atan2(f.x, f.z) + yaw;
-    mode = 'walk'; leanOn = false; V.setInside(false);
-  } else {
-    if (walker.pos.distanceTo(truck.pos) > 4.5) { toast('Get closer to the truck'); return; }
-    if (truck.isUpsideDown()) { toast('The truck is on its roof. Press R to flip it.'); return; }
-    mode = 'drive'; yaw = 0; pitch = -0.05; V.setInside(true);
-  }
+function enterTruck() {
+  if (truck.isUpsideDown()) { toast('The truck is on its roof. Press R to flip it.'); return; }
+  mode = 'drive'; yaw = 0; pitch = -0.05; V.setInside(true);
+  V.body.add(chaser.root); chaser.root.position.set(0.42, 0.12, -0.36); chaser.root.rotation.set(0, 0, 0); chaser.setFirstPerson(true); chaser.arms.forEach(a => a.sh.visible = true);
 }
-V.setInside(true);
+function exitTruck() {
+  if (Math.abs(truck.speed) > 4) { toast('Slow down before you get out'); return; }
+  const left = new THREE.Vector3(1, 0, 0).applyQuaternion(truck.quat); left.y = 0; left.normalize();
+  walker.pos.copy(truck.pos).addScaledVector(left, 2.5); walker.pos.y = T.height(walker.pos.x, walker.pos.z);
+  walker.vel.set(0, 0, 0);
+  const f = truck.forward(new THREE.Vector3()); yaw = Math.atan2(f.x, f.z) + yaw;
+  mode = 'walk'; leanOn = false; V.setInside(false);
+  world.scene.add(chaser.root); chaser.root.rotation.set(0, 0, 0); chaser.setFirstPerson(true);
+}
+function bedPoint() { return new THREE.Vector3(0, 0, -3.1).applyQuaternion(truck.quat).add(truck.pos); }
+function interact() {
+  if (mode === 'drive') { exitTruck(); return; }
+  const spot = hq.spotNear(walker.pos);
+  if (spot) { openSpot(spot.id); return; }
+  const pr = gadgets.pickUpNear(walker.pos); if (pr) { toast('Probe back in hand'); return; }
+  if (walker.pos.distanceTo(truck.pos) < 4.5) enterTruck(); else toast('Get closer to the truck');
+}
+function takeGear() {
+  if (mode !== 'walk') return;
+  if (walker.pos.distanceTo(bedPoint()) > 2.6) { toast('Stand at the back of the truck to take gear'); return; }
+  if (!stock.probe && !stock.medkit) { toast('The bed is empty. Restock at HQ.'); return; }
+  gadgets.inv.probe += stock.probe; gadgets.inv.medkit += stock.medkit; toast(`Took ${stock.probe} probes and ${stock.medkit} medkits`); stock.probe = 0; stock.medkit = 0; updateGearVisuals(); hud();
+}
+function openSpot(id) {
+  keys.clear();
+  if (id === 'tv') tapesPanel(panels, hq);
+  if (id === 'board') achievementsPanel(panels, progress);
+  if (id === 'terminal') garagePanel(panels, progress, applyProgress);
+  if (id === 'supply') { restock(); gadgets.inv.medkit = Math.max(gadgets.inv.medkit, 1); toast('Truck restocked: ' + stats.probes + ' probes, ' + stats.medkits + ' medkits'); return; }
+  if (id === 'locker') { lockerView = true; chaser.setFirstPerson(false); lockerPanel(panels, progress, () => { applyProgress(); progress.unlock('dressed'); }); }
+  panels.onClose = () => { lockerView = false; chaser.setFirstPerson(true); showPaused(); };
+  showPaused();
+}
 
-let toastT = 0; function toast(t) { $('toast').textContent = t; $('toast').style.opacity = 1; toastT = 2.5; }
+let toastT = 0; function toast(t) { $('toast').textContent = t; $('toast').style.opacity = 1; toastT = 2.8; }
+let achQ = [], achT = 0;
+progress.onUnlock = (a) => { achQ.push(a); hq.refreshBoards(); };
+progress.onCash = () => { cashDirty = true; };
+let cashDirty = true;
+
+// ---------- recording tapes ----------
+function setRec(on) {
+  if (on === rec) return;
+  rec = on;
+  if (on) { tape = { score: 0, closest: 1e9, wind: 0, real: recorder.start() }; return; }
+  const t = tape; tape = null; if (!t) return;
+  const cash = Math.round(t.score * 14);
+  const finish = (r) => {
+    if (r && r.seconds > 1) { Tapes.put({ id: Date.now(), blob: r.blob, seconds: r.seconds, score: t.score, closest: t.closest, wind: t.wind, cash }).then(() => hq.refreshTV()).catch(() => { }); progress.unlock('first_tape'); }
+    if (cash > 0) { progress.addCash(cash); toast('Tape saved · ' + money(cash) + ' for the footage'); } else if (r && r.seconds > 1) toast('Tape saved. Get the tornado in frame to earn money.');
+    progress.save();
+  };
+  if (t.real) recorder.stop().then(finish); else finish(null);
+}
 
 // ---------- audio (all synthesized) ----------
-let ac, windG, windF, engO, engG, rainG;
+let ac, windG, windF, engO, engG, rainG, master;
 function noiseBuf(sec, brown) { const n = ac.sampleRate * sec, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let last = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; } return b; }
 function loopNoise(brown) { const s = ac.createBufferSource(); s.buffer = noiseBuf(4, brown); s.loop = true; s.start(); return s; }
+function thud(vol) { if (!ac) return; const s = ac.createBufferSource(); s.buffer = noiseBuf(0.4, true); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 300; const g = ac.createGain(); g.gain.setValueAtTime(vol, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.35); s.connect(f); f.connect(g); g.connect(master); s.start(); }
 function startAudio() {
   if (ac) return; ac = new (window.AudioContext || window.webkitAudioContext)();
-  const master = ac.createGain(); master.gain.value = 0.7; master.connect(ac.destination);
+  master = ac.createGain(); master.gain.value = 0.7; master.connect(ac.destination);
   windF = ac.createBiquadFilter(); windF.type = 'bandpass'; windF.Q.value = 0.7; windF.frequency.value = 300;
   windG = ac.createGain(); windG.gain.value = 0; loopNoise(true).connect(windF); windF.connect(windG); windG.connect(master);
   const rf = ac.createBiquadFilter(); rf.type = 'highpass'; rf.frequency.value = 2500; rainG = ac.createGain(); rainG.gain.value = 0; loopNoise(false).connect(rf); rf.connect(rainG); rainG.connect(master);
@@ -96,17 +182,29 @@ function filmScore(dt) {
   return dt * 10 * closeness * (1 + zoom);
 }
 
+// ---------- HUD ----------
+function hud() {
+  $('cash').textContent = money(progress.cash);
+  const slots = $('slots'); if (!slots.children.length) SLOTS.forEach((s, i) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<i>${i + 1}</i><b>${s.name}</b><span></span>`; slots.appendChild(d); });
+  [...slots.children].forEach((d, i) => { d.classList.toggle('on', gadgets.slot === i); const id = SLOTS[i].id; d.querySelector('span').textContent = id === 'probe' ? '×' + gadgets.inv.probe : id === 'medkit' ? '×' + gadgets.inv.medkit : id === 'flashlight' ? (gadgets.lightOn ? 'on' : 'F') : ''; });
+  slots.style.opacity = mode === 'walk' && !lockerView ? 1 : 0;
+}
+
 // ---------- main loop ----------
-const FIXED = 1 / 120; let acc = 0, last = performance.now(), fpsT = 0, fpsN = 0, fps = 60, radarT = 0;
-const leanQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), eye = new THREE.Vector3(), tmpV = new THREE.Vector3();
+const FIXED = 1 / 120; let acc = 0, last = performance.now(), fpsT = 0, fpsN = 0, fps = 60, radarT = 0, stepN = 0, hudT = 0, repairToast = false;
+const leanQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), eye = new THREE.Vector3(), tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3();
 const storm = { x: 0, z: 0, vx: 0, vz: 0 };
+const youActor = { kind: 'you', pos: walker.pos, vel: walker.vel, radius: 0.4, yMin: 0, yMax: 1.8, mass: 80, hit: d => { walker.hit(d); thud(0.9); hurtFlash = 1; } };
+const truckActor = { kind: 'truck', pos: truck.pos, vel: truck.vel, radius: 2.3, yMin: -0.9, yMax: 1.0, mass: 2100, hit: d => { truck.hit(d); thud(1.2); } };
+let hurtFlash = 0, saveT = 5;
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
   fpsT += dt; fpsN++; if (fpsT > 0.5) { fps = fpsN / fpsT; fpsT = 0; fpsN = 0; $('fps').textContent = Math.round(fps) + ' fps · ' + world.quality; }
+  const frozen = panels.open;
 
   // controls
-  const k = (c) => keys.has(c);
+  const k = (c) => keys.has(c) && !frozen;
   if (mode === 'drive') {
     const fwd = k('KeyW') || k('ArrowUp'), back = k('KeyS') || k('ArrowDown');
     truck.input.thr = fwd ? 1 : (back && truck.speed < 1.5 ? -0.55 : 0);
@@ -123,23 +221,40 @@ function frame(now) {
 
   // physics
   acc += dt;
+  youActor.disabled = mode !== 'walk';
   while (acc >= FIXED) {
     tornado.update(FIXED, mode === 'drive' ? truck.pos : walker.pos);
     truck.step(FIXED, tornado);
     if (mode === 'walk') walker.step(FIXED, tornado, truck);
+    if ((stepN++ & 1) === 0) debris.step(FIXED * 2, tornado, [youActor, truckActor]);
     acc -= FIXED;
   }
+  debris.nudge(truck.pos, truck.vel, 2.6);
 
   // truck visuals
   V.root.position.copy(truck.pos); V.root.quaternion.copy(truck.quat);
-  V.wheels.forEach((w, i) => { const pw = truck.wheels[i]; w.pivot.position.y = w.baseY + (pw.comp - 0.14); if (w.front) w.pivot.rotation.y = truck.steer; w.spin.rotation.x = pw.spin; });
+  V.wheels.forEach((w, i) => { const pw = truck.wheels[i]; w.pivot.position.y = w.baseY + pw.comp; if (w.front) w.pivot.rotation.y = truck.steer; w.spin.rotation.x = pw.spin; });
   V.steer.rotation.z = -truck.steer * 3.2;
+  tornado.windAt(tmpW.copy(truck.pos), tmpW); const tw = tmpW.clone().sub(truck.vel);
+  V.anemo.rotation.y += dt * Math.min(40, tw.length() * 0.9);
+  { const inv = truck.quat.clone().invert(); const lw = tw.clone().applyQuaternion(inv); V.vane.rotation.y += (Math.atan2(-lw.x, -lw.z) - V.vane.rotation.y) * Math.min(1, dt * 4); }
+  V.lights.tailMat.emissiveIntensity = truck.input.brake > 0 || truck.input.hand > 0 && mode === 'drive' ? 1.6 : 0.35;
   V.root.updateMatrixWorld(true);
+
+  // your body
+  if (mode === 'walk') {
+    const f = tmpV.set(Math.sin(yaw), 0, Math.cos(yaw));
+    if (!lockerView) { chaser.root.position.set(walker.pos.x - f.x * 0.16, walker.pos.y, walker.pos.z - f.z * 0.16); chaser.root.rotation.y = yaw; }
+    chaser.animate(dt, walker.carry > 0 || (walker.flying && !walker.onGround && walker.vel.length() > 8) ? 'fly' : 'walk', Math.hypot(walker.vel.x, walker.vel.z));
+  } else chaser.animate(dt, 'sit');
 
   // camera
   const cam = world.camera;
-  zoom += ((camOn ? 1 : 0) - zoom) * Math.min(1, dt * 6);
-  if (mode === 'drive') {
+  zoom += ((camOn && !frozen ? 1 : 0) - zoom) * Math.min(1, dt * 6);
+  if (lockerView) {
+    const H = T.HQ, sp = hq.mirrorSpot; chaser.root.position.set(sp.x, H.floor, sp.z); chaser.root.rotation.y = Math.PI * 0.08 + Math.sin(now / 1800) * 0.25;
+    cam.position.set(sp.x - 0.7, H.floor + 1.45, sp.z + 3.0); cam.lookAt(sp.x - 0.75, H.floor + 1.05, sp.z);
+  } else if (mode === 'drive') {
     lean += ((leanOn ? 1 : 0) - lean) * Math.min(1, dt * 5);
     eye.copy(V.eyeLocal);
     if (lean > 0.001) eye.lerp(tmpV.copy(V.screenLocal).addScaledVector(V.screenNormal, 0.42), lean);
@@ -148,49 +263,83 @@ function frame(now) {
     cam.position.copy(eye).add(tmpV.set((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, 0));
     tmpE.set(pitch, yaw + Math.PI, 0, 'YXZ'); tmpQ.setFromEuler(tmpE);
     cam.quaternion.copy(truck.quat).multiply(tmpQ);
-    if (lean > 0.001) { // look straight at the dash radar
-      const n = V.screenNormal; leanQ.setFromEuler(tmpE.set(Math.asin(-n.y), Math.atan2(n.x, n.z), 0, "YXZ"));
-      cam.quaternion.slerp(leanQ.premultiply(truck.quat), lean);
-    }
+    if (lean > 0.001) { const n = V.screenNormal; leanQ.setFromEuler(tmpE.set(Math.asin(-n.y), Math.atan2(n.x, n.z), 0, 'YXZ')); cam.quaternion.slerp(leanQ.premultiply(truck.quat), lean); }
   } else {
     const bob = Math.sin(walker.bob * 2) * 0.04;
     cam.position.set(walker.pos.x, walker.pos.y + 1.65 + bob, walker.pos.z);
-    cam.rotation.set(pitch, yaw + Math.PI, Math.sin(walker.bob) * 0.006, 'YXZ');
+    const tumble = walker.carry > 0 ? Math.sin(now / 160) * 0.5 : 0;
+    cam.rotation.set(pitch, yaw + Math.PI, Math.sin(walker.bob) * 0.006 + tumble, 'YXZ');
   }
-  const fov = 75 - zoom * 45 - lean * 25; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  const fov = lockerView ? 50 : 75 - zoom * 45 - lean * 25; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
 
   // filming
-  if (rec) footage += filmScore(dt);
+  const me = mode === 'drive' ? truck.pos : walker.pos;
+  const dist = Math.hypot(me.x - tornado.pos.x, me.z - tornado.pos.z);
+  const windMs = mode === 'drive' ? truck.windSpeed || 0 : walker.windSpeed; const windMph = windMs * 2.237;
+  if (rec && tape) { tape.score += filmScore(dt); tape.closest = Math.min(tape.closest, dist); tape.wind = Math.max(tape.wind, windMs); if (recorder.active && (performance.now() - recorder.t0) > 30000) { setRec(false); toast('Tapes stop at 30 seconds'); } }
+
+  // gadgets
+  const f = truck.forward(tmpV);
+  gadgets.update(dt, { onFoot: mode === 'walk' && !lockerView, walker, truck, tornado, zoom, heading: yaw, mx: mdx, my: mdy, range: stats.range }); mdx = 0; mdy = 0;
+  gadgets.recLed.material.color.setHex(rec && now % 1000 < 600 ? 0xff2a2a : 0x441111);
+
+  // events: cash, achievements, hits
+  for (const e of gadgets.events.splice(0)) {
+    if (e.kind === 'toast') toast(e.text);
+    if (e.kind === 'data') progress.addCash(e.cash);
+    if (e.kind === 'probe_drop') toast('Probe down. Get clear before the storm arrives.');
+    if (e.kind === 'probe_hit') { progress.addCash(e.cash); progress.unlock('direct_hit'); toast('Direct hit on your probe · ' + money(e.cash) + ' · ' + Math.round(e.wind * 2.237) + ' mph'); }
+    if (e.kind === 'probe_lost') { world.scene.remove(e.probe.mesh); world.scene.add(e.probe.mesh); debris.adopt(e.probe.mesh, 'probe', new THREE.Vector3(0, 12, 0)); toast('The storm ripped a probe loose'); }
+    if (e.kind === 'medkit') { progress.unlock('medic'); toast('Patched up'); }
+  }
+  for (const e of debris.events.splice(0)) { if (e.who === 'you') { progress.unlock('debris_hit'); toast('Hit by a flying ' + ({ hay: 'hay bale', board: 'fence board', sheet: 'roof sheet', trash: 'trash can', probe: 'probe' }[e.type] || e.type) + ' · -' + Math.round(e.dmg) + ' health'); } }
+  if (dist < 305) progress.unlock('close_1000'); if (dist < 91) progress.unlock('close_300');
+  if (mode === 'walk' && windMph > 150) progress.unlock('wind_150');
+  if (walker.landed) { walker.landed = false; if (walker.health > 0) progress.unlock('airborne'); }
+  if (truck.lifted > 1) progress.unlock('truck_air');
+  saveT -= dt; if (progress.dirty && saveT <= 0) { progress.dirty = false; saveT = 5; progress.save(); }
+
+  // HQ bay: free repairs while parked inside
+  if (hq.inBay(truck.pos) && Math.abs(truck.speed) < 0.5 && truck.health < 100) { truck.health = Math.min(100, truck.health + dt * 12); if (!repairToast) { repairToast = true; toast('Repairing the truck in the bay'); } } else if (!hq.inBay(truck.pos)) repairToast = false;
+  // death and wrecks
+  if (deadT > 0) { deadT -= dt; if (deadT <= 0) { $('fade').style.opacity = 0; } }
+  else if (mode === 'walk' && walker.health <= 0) { deadT = 2.5; $('fade').style.opacity = 1; $('fadetext').textContent = 'You were badly hurt. The team got you back to HQ.'; progress.addCash(-200); setTimeout(() => { walker.health = 100; walker.carry = 0; walker.vel.set(0, 0, 0); walker.pos.set(T.HQ.x + 2, T.HQ.floor, T.HQ.z + 6); yaw = Math.PI / 2; }, 900); }
+  else if (truck.health <= 0) { deadT = 2.5; $('fade').style.opacity = 1; $('fadetext').textContent = 'The truck is wrecked. It was towed back to HQ.'; progress.addCash(-300); setTimeout(() => { parkInBay(); truck.health = 100; if (mode === 'drive') { yaw = 0; pitch = -0.05; } }, 900); }
 
   // world
   const wind = tornado.windAt(cam.position, new THREE.Vector3());
   world.update(dt, { tornado, wind, onThunder: (d) => world.thunder && world.thunder(d) });
+  hq.update(dt, { tornado });
 
   // dash screens
-  const f = truck.forward(tmpV);
   drawGauges(V.gauges, Math.abs(truck.speed), truck.rpm, 0.72); V.gauges.tex.needsUpdate = true;
-  radarT -= dt; if (radarT <= 0) { radarT = 0.08; storm.x = tornado.pos.x; storm.z = tornado.pos.z; storm.vx = tornado.vel.x; storm.vz = tornado.vel.z; drawRadar(V.radar, world.clock, truck.pos, Math.atan2(f.x, f.z), storm); V.radar.tex.needsUpdate = true; }
+  radarT -= dt; if (radarT <= 0) { radarT = 0.08; storm.x = tornado.pos.x; storm.z = tornado.pos.z; storm.vx = tornado.vel.x; storm.vz = tornado.vel.z; drawRadar(V.radar, world.clock, truck.pos, Math.atan2(f.x, f.z), storm, stats.range); V.radar.tex.needsUpdate = true; }
 
   world.render();
 
   // HUD
-  const me = mode === 'drive' ? truck.pos : walker.pos;
-  const dist = Math.hypot(me.x - tornado.pos.x, me.z - tornado.pos.z);
-  const windMph = (mode === 'drive' ? truck.windSpeed || wind.length() : walker.windSpeed) * 2.237;
   $('spd').textContent = mode === 'drive' ? Math.round(Math.abs(truck.speed) * 2.237) + ' mph' : 'on foot';
   $('dst').textContent = dist < 1609 ? Math.round(dist * 3.281) + ' ft' : (dist / 1609).toFixed(1) + ' mi';
   $('wnd').textContent = Math.round(windMph) + ' mph';
-  const hp = mode === 'drive' ? truck.health : walker.health; $('hp').style.width = hp + '%';
-  $('ftg').textContent = Math.floor(footage);
+  $('hp').style.width = truck.health + '%'; $('me').style.width = walker.health + '%';
+  $('ftg').textContent = tape ? Math.floor(tape.score) : 0;
   $('cam').style.opacity = zoom > 0.05 ? Math.min(1, zoom * 1.4) : 0; $('recdot').style.visibility = rec && (now % 1000 < 600) ? 'visible' : 'hidden';
-  $('hud').style.opacity = 1 - zoom;
+  $('hud').style.opacity = lockerView ? 0 : 1 - zoom;
   document.body.classList.toggle('danger', dist < 200);
-  $('prompt').textContent = mode === 'walk' && walker.pos.distanceTo(truck.pos) < 4.5 ? 'E  get in' : (mode === 'drive' && Math.abs(truck.speed) < 2 ? 'E  get out' : '');
+  hurtFlash = Math.max(0, hurtFlash - dt * 2); $('hurt').style.opacity = Math.max(hurtFlash, walker.health < 35 && mode === 'walk' ? 0.35 : 0);
+  let prompt = '';
+  if (!frozen) {
+    if (mode === 'drive') prompt = Math.abs(truck.speed) < 2 ? 'E  get out' + (truck.hasAnchors ? (truck.anchored ? '   ·   G  anchors up' : '   ·   G  anchors down') : '') : (truck.anchored ? 'Anchored' : '');
+    else { const spot = hq.spotNear(walker.pos); if (spot) prompt = spot.text; else if (gadgets.nearProbe(walker.pos)) prompt = 'E  pick up the probe'; else if (walker.pos.distanceTo(bedPoint()) < 2.6) prompt = 'T  take gear from the bed'; else if (walker.pos.distanceTo(truck.pos) < 4.5) prompt = 'E  get in'; }
+  }
+  $('prompt').textContent = prompt;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
+  if (achT > 0) { achT -= dt; if (achT <= 0) $('ach').style.opacity = 0; } else if (achQ.length) { const a = achQ.shift(); $('achname').textContent = a[1]; $('achdesc').textContent = a[2]; $('ach').style.opacity = 1; achT = 3.5; }
+  hudT -= dt; if (hudT <= 0 || cashDirty) { hudT = 0.25; cashDirty = false; hud(); }
 
   // audio
   if (ac) {
-    const ins = mode === 'drive' ? 0.45 : 1;
+    const ins = mode === 'drive' ? 0.45 : hq.inside(walker.pos) ? 0.3 : 1;
     windG.gain.setTargetAtTime(Math.min(1, 0.04 + windMph / 140) * ins, ac.currentTime, 0.2);
     windF.frequency.setTargetAtTime(200 + windMph * 9, ac.currentTime, 0.3);
     rainG.gain.setTargetAtTime(world.rainMat.uniforms.amount.value * 0.08 * ins, ac.currentTime, 0.4);
@@ -198,7 +347,8 @@ function frame(now) {
     engG.gain.setTargetAtTime(mode === 'drive' ? 0.05 + truck.input.thr * 0.05 : 0.012, ac.currentTime, 0.15);
   }
 }
+addEventListener('beforeunload', () => progress.save());
 $('loading').style.display = 'none';
 $('intro').style.display = 'flex';
 requestAnimationFrame(frame);
-window.SL = { world, truck, tornado, walker, look(y, p) { yaw = y; pitch = p; } };
+window.SL = { world, truck, tornado, walker, debris, gadgets, hq, progress, chaser, look(y, p) { yaw = y; pitch = p; }, enter: enterTruck, exit: exitTruck, spot: openSpot, get mode() { return mode; } };

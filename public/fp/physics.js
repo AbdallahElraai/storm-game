@@ -83,6 +83,7 @@ export class Truck {
     this.rest = 0.5; this.radius = 0.43; this.k = 36000; this.c = 3600;
     this.input = { thr: 0, brake: 0, steer: 0, hand: 0 };
     this.speed = 0; this.rpm = 900; this.airTime = 0; this.shake = 0; this.health = 100;
+    this.power = 1; this.gripMul = 1; this.armor = 1; this.anchored = false; this.hasAnchors = false; this.lifted = 0;
   }
   forward(out) { return out.set(0, 0, 1).applyQuaternion(this.quat); }
   up(out) { return out.set(0, 1, 0).applyQuaternion(this.quat); }
@@ -118,12 +119,12 @@ export class Truck {
       const ws = new THREE.Vector3().crossVectors(nrm, wf).normalize();
       const pv = this.ang.clone().cross(_v2.subVectors(contact, this.pos)).add(this.vel);
       const vlong = pv.dot(wf), vlat = pv.dot(ws);
-      const surf = T.surface(at.x, at.z); const mu = surf === 1 ? 1.05 : surf > 0 ? 0.85 : 0.72;
+      const surf = T.surface(at.x, at.z); const mu = (surf === 1 ? 1.05 : surf > 0 ? 0.85 : 0.72) * this.gripMul * (this.anchored ? 3 : 1);
       w.grip = mu;
       let Fy = -vlat * (this.mass / 4) / dt * 0.35;
       let Fx = 0;
       if (!w.front) { // rear wheel drive
-        const thr = this.input.thr; Fx += thr * Math.min(7200, 125000 / Math.max(Math.abs(vlong), 1)) / 2 * Math.sign(thr);
+        const thr = this.anchored ? 0 : this.input.thr; Fx += thr * Math.min(7200 * this.power, 125000 * this.power / Math.max(Math.abs(vlong), 1)) / 2 * Math.sign(thr);
       }
       if (this.input.brake > 0) Fx += -Math.sign(vlong) * Math.min(Math.abs(vlong) * this.mass / 4 / dt * 0.5, 7000) * this.input.brake;
       if (this.input.hand > 0 && !w.front) { Fx += -Math.sign(vlong) * Math.min(Math.abs(vlong) * this.mass / 4 / dt * 0.5, 5000); }
@@ -142,7 +143,7 @@ export class Truck {
         const pen = gh - at.y; const pv = this.ang.clone().cross(_v2.subVectors(at, this.pos)).add(this.vel);
         const f = new THREE.Vector3(0, pen * 160000 - Math.min(0, pv.y) * 9000, 0);
         f.x = -pv.x * 2200; f.z = -pv.z * 2200;
-        this.applyForce(f, at); if (pv.length() > 8) this.health = Math.max(0, this.health - pv.length() * dt * 4);
+        this.applyForce(f, at); if (pv.length() > 8) this.health = Math.max(0, this.health - pv.length() * dt * 4 * this.armor);
       }
     }
     // wind
@@ -152,8 +153,11 @@ export class Truck {
       const sideA = 5.0 + 4.0 * Math.abs(_v.set(rel.x, 0, rel.z).normalize().dot(new THREE.Vector3(1, 0, 0).applyQuaternion(this.quat)));
       const F = rel.multiplyScalar(0.5 * AIR * s * 1.25 * sideA);
       F.y *= 2.4;
+      if (this.anchored) F.multiplyScalar(0.12);                    // ground anchors screwed into the dirt
       this.applyForce(F, this.pos.clone().addScaledVector(up, 0.45));
       this.windSpeed = s;
+      if (s > 58) this.health = Math.max(0, this.health - (s - 58) * dt * 0.35 * this.armor);   // glass and panels give way
+      this.lifted = (!grounded && s > 40) ? this.lifted + dt : 0;
     }
     // aero drag
     this.applyForce(this.vel.clone().multiplyScalar(-0.5 * AIR * this.vel.length() * 0.42 * 3.2), this.pos);
@@ -171,7 +175,7 @@ export class Truck {
     const po = pushOut(this.pos.x, this.pos.z, 2.3);
     if (po.hit) {
       const vn = this.vel.x * po.nx + this.vel.z * po.nz;
-      if (vn < 0) { this.vel.x -= vn * po.nx * 1.35; this.vel.z -= vn * po.nz * 1.35; this.shake = Math.min(1, -vn / 12); if (-vn > 6) this.health = Math.max(0, this.health + vn * 0.8); }
+      if (vn < 0) { this.vel.x -= vn * po.nx * 1.35; this.vel.z -= vn * po.nz * 1.35; this.shake = Math.min(1, -vn / 12); if (-vn > 6) this.health = Math.max(0, this.health + vn * 0.8 * this.armor); }
       this.pos.x = po.x; this.pos.z = po.z;
     }
     const lim = T.HALF - 20; this.pos.x = THREE.MathUtils.clamp(this.pos.x, -lim, lim); this.pos.z = THREE.MathUtils.clamp(this.pos.z, -lim, lim);
@@ -180,13 +184,16 @@ export class Truck {
     this.rpm = 900 + Math.abs(vf) * 95 % 2400 + Math.abs(this.input.thr) * 600;
     this.shake = Math.max(0, this.shake - dt * 2);
   }
+  setAnchors(on) { if (!this.hasAnchors) return false; if (on && Math.abs(this.speed) > 1.5) return false; this.anchored = on; return true; }
+  hit(dmg) { this.health = Math.max(0, this.health - dmg * 0.5 * this.armor); this.shake = Math.min(1, this.shake + dmg / 30); }
   isUpsideDown() { return this.up(_v).y < 0.2; }
-  reset() { const f = this.forward(new THREE.Vector3()); this.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(f.x, f.z)); this.pos.y = T.height(this.pos.x, this.pos.z) + 1.5; this.vel.set(0, 0, 0); this.ang.set(0, 0, 0); }
+  reset() { this.anchored = false; const f = this.forward(new THREE.Vector3()); this.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(f.x, f.z)); this.pos.y = T.height(this.pos.x, this.pos.z) + 1.5; this.vel.set(0, 0, 0); this.ang.set(0, 0, 0); }
 }
 
 // ---------------- person on foot ----------------
 export class Walker {
-  constructor() { this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.onGround = true; this.health = 100; this.input = { x: 0, z: 0, sprint: false, jump: false }; this.yaw = 0; this.bob = 0; this.fallSpeed = 0; this.windSpeed = 0; }
+  constructor() { this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.onGround = true; this.health = 100; this.carry = 0; this.cooldown = 0; this.flying = false; this.hurtT = 0; this.input = { x: 0, z: 0, sprint: false, jump: false }; this.yaw = 0; this.bob = 0; this.fallSpeed = 0; this.windSpeed = 0; }
+  hit(dmg) { this.health = Math.max(0, this.health - dmg); this.hurtT = 0.5; }
   step(dt, tornado, truck) {
     const gh = T.height(this.pos.x, this.pos.z);
     const sp = this.input.sprint ? 6.2 : 3.6;
@@ -199,17 +206,30 @@ export class Walker {
     this.vel.z += (mz * sp - this.vel.z) * Math.min(1, acc * dt);
     if (this.onGround && this.input.jump) { this.vel.y = 4.8; this.onGround = false; }
     this.vel.y -= G * dt;
+    this.cooldown = Math.max(0, this.cooldown - dt); this.hurtT = Math.max(0, this.hurtT - dt);
+    if (tornado && this.carry > 0) {      // caught: swept round the funnel and up, then thrown out
+      this.carry -= dt; const tp = tornado.pos, v = (tornado.vnow || tornado.vmax) * 0.8;
+      this.theta += v / Math.max(6, this.orbitR) * dt; this.orbitR += (tornado.core * 0.8 - this.orbitR) * dt * 0.5; this.hT = Math.min(28, this.hT + 7 * dt);
+      const gx = tp.x + Math.cos(this.theta) * this.orbitR, gz = tp.z + Math.sin(this.theta) * this.orbitR, gy = tp.y + this.hT;
+      _v2.set(-Math.sin(this.theta) * v + (gx - this.pos.x) * 1.5 + tornado.vel.x, (gy - this.pos.y) * 1.2, Math.cos(this.theta) * v + (gz - this.pos.z) * 1.5 + tornado.vel.z);
+      this.vel.lerp(_v2, Math.min(1, dt * 3)); this.pos.addScaledVector(this.vel, dt); this.onGround = false; this.flying = true; this.windSpeed = v; this.bob += dt * 3;
+      if (this.carry <= 0) { this.cooldown = 8; const ox = Math.cos(this.theta), oz = Math.sin(this.theta); this.vel.x += ox * 12; this.vel.z += oz * 12; this.vel.y += 5; }
+      return;
+    }
     if (tornado) {
       const wind = tornado.windAt(_v.set(this.pos.x, this.pos.y + 1, this.pos.z), new THREE.Vector3());
       const rel = wind.sub(this.vel); const s = rel.length(); this.windSpeed = s;
       const a = rel.multiplyScalar(0.5 * AIR * s * 1.1 * 0.75 / 80);
+      const rr = Math.hypot(this.pos.x - tornado.pos.x, this.pos.z - tornado.pos.z);
+      if (this.cooldown <= 0 && s > 42 && rr < tornado.core * 1.4) { this.carry = 3 + Math.random() * 3; this.theta = Math.atan2(this.pos.z - tornado.pos.z, this.pos.x - tornado.pos.x); this.orbitR = Math.max(5, rr); this.hT = Math.max(0.5, this.pos.y - tornado.pos.y); this.flying = true; }
       if (this.onGround) { const h = Math.hypot(a.x, a.z); const fric = 7; if (h < fric) { a.x = 0; a.z = 0; } else { a.x *= (h - fric) / h; a.z *= (h - fric) / h; } if (a.y < G) a.y = 0; }
       this.vel.addScaledVector(a, dt);
     }
     this.pos.addScaledVector(this.vel, dt);
     const g2 = T.height(this.pos.x, this.pos.z);
     if (this.pos.y <= g2) {
-      if (!this.onGround && this.vel.y < -11) this.health = Math.max(0, this.health - (-this.vel.y - 11) * 6);
+      if (!this.onGround && this.vel.y < -11) this.health = Math.max(0, this.health - (-this.vel.y - 11) * 4);
+      if (this.flying) { this.flying = false; this.landed = true; }
       this.pos.y = g2; if (this.vel.y < 0) this.vel.y = 0; this.onGround = true;
     } else if (this.pos.y > g2 + 0.05) this.onGround = false;
     const po = pushOut(this.pos.x, this.pos.z, 0.4); if (po.hit) { this.pos.x = po.x; this.pos.z = po.z; }

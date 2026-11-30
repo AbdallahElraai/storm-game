@@ -24,6 +24,11 @@
   function lowBase(x, z) { return (fbm(x / 420, z / 420, 3) - 0.5) * 16; }
   function base(x, z) { return lowBase(x, z) + (fbm(x / 90 + 7.3, z / 90 + 3.1, 2) - 0.5) * 2.2; }
 
+  // Stormline HQ: a flat concrete pad west of the road near the start (building faces the road, +x)
+  const HQ = { x: -36, z: -372, hx: 9.5, hz: 14.5 };
+  const HQ_H = lowBase(HQ.x, HQ.z);
+  function padBlend(x, z) { const dx = Math.max(0, Math.abs(x - HQ.x) - HQ.hx), dz = Math.max(0, Math.abs(z - HQ.z) - HQ.hz); return smooth(9, 0.5, Math.hypot(dx, dz)); }
+
   // height without the roadside ditches (the grass shader samples this from a texture and adds the ditch itself)
   function heightNoDitch(x, z) {
     let h = base(x, z);
@@ -31,6 +36,8 @@
     if (b1 > 0) h += (lowBase(0, z) - h) * b1;
     const b2 = smooth(14, 5, Math.abs(z - ROAD_Z2));
     if (b2 > 0) h += (lowBase(x, ROAD_Z2) - h) * b2;
+    const bp = padBlend(x, z);
+    if (bp > 0) h += (HQ_H - h) * bp;
     return h;
   }
   function ditch(x, z) {
@@ -76,9 +83,20 @@
   });
   { const e = elevator; e.bins = []; for (let i = 0; i < 5; i++) { const p = [e.x - 6 - (i % 3) * 9, e.z - 10 + Math.floor(i / 3) * 9 + (i % 3) * 2]; e.bins.push(p); colliders.push({ type: 'circle', x: p[0], z: p[1], r: 4.3 }); } addBox(e.x - 12, e.z + 14, 9, 5, 0); }
 
+  // HQ walls (a garage bay to the south, the lobby to the north, a partition between them)
+  { const X = HQ.x, Z = HQ.z, e = X + HQ.hx, w = X - HQ.hx, s0 = Z - HQ.hz, n0 = Z + HQ.hz, t = 0.2;
+    HQ.walls = [
+      [w, Z, t, HQ.hz], [X, s0, HQ.hx, t], [X, n0, HQ.hx, t],                       // west, south, north
+      [e, (s0 + Z - 11) / 2, t, (Z - 11 - s0) / 2], [e, (Z - 3 + Z) / 2, t, 1.5],    // east wall around the garage door (z -383..-375)
+      [e, (Z + Z + 6) / 2, t, 3], [e, (Z + 7.6 + n0) / 2, t, (n0 - Z - 7.6) / 2],    // east wall around the front door (z -366..-364.4)
+      [(w + X - 4) / 2, Z, (X - 4 - w) / 2, t], [(X - 1 + e) / 2, Z, (e - X + 1) / 2, t], // partition with a doorway at x -40..-37
+    ];
+    HQ.walls.forEach(([x, z, hx, hz]) => addBox(x, z, hx, hz, 0));
+    HQ.floor = HQ_H; HQ.bay = { x: X, z: Z - 7.5 }; }
+
   (function makeTrees() {
     const r = rng(1337);
-    const blocked = (x, z) => nearRoad(x, z, 13) || colliders.some(c => Math.hypot(c.x - x, c.z - z) < (c.r || Math.max(c.hx, c.hz)) + 4);
+    const blocked = (x, z) => nearRoad(x, z, 13) || (Math.abs(x - HQ.x) < HQ.hx + 14 && Math.abs(z - HQ.z) < HQ.hz + 10) || colliders.some(c => Math.hypot(c.x - x, c.z - z) < (c.r || Math.max(c.hx, c.hz)) + 4);
     // farm shelter belts
     farms.forEach(f => { for (let i = 0; i < 22; i++) { const a = -0.6 + i * 0.09; const p = local(f, -40 + Math.cos(a) * 6 + r() * 3, -35 + i * 4.2); if (!blocked(p[0], p[1])) trees.push({ x: p[0], z: p[1], s: 0.85 + r() * 0.5, kind: 0 }); } for (let i = 0; i < 6; i++) { const p = local(f, 30 + r() * 16, 22 + r() * 14); if (!blocked(p[0], p[1])) trees.push({ x: p[0], z: p[1], s: 0.9 + r() * 0.5, kind: 1 }); } });
     // windbreak rows along field edges
@@ -92,5 +110,5 @@
     trees.forEach(t => colliders.push({ type: 'circle', x: t.x, z: t.z, r: 0.45 * t.s, tree: true }));
   })();
 
-  return { SIZE, HALF, ROAD_Z2, ROAD_HALF, height, heightNoDitch, ditch, normal, surface, fbm, vnoise, rng, farms, elevator, colliders, trees, nearRoad };
+  return { SIZE, HALF, ROAD_Z2, ROAD_HALF, height, heightNoDitch, ditch, normal, surface, fbm, vnoise, rng, farms, elevator, colliders, trees, nearRoad, HQ };
 });

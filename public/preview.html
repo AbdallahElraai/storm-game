@@ -17,7 +17,7 @@
   .chip { background: var(--panel); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 12px; min-width: 84px; }
   .chip b { display: block; font-size: 24px; letter-spacing: .02em; font-weight: 600; }
   .chip span { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
-  #hpwrap { width: 120px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  #hpwrap, .hpw { width: 120px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; margin-top: 6px; }
   #hp { height: 100%; width: 100%; background: linear-gradient(90deg, #d8622a, #e8c23a); }
   #fps { position: fixed; right: 12px; top: 10px; font: 12px ui-monospace, monospace; color: var(--dim); }
   #prompt { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); font-size: 20px; letter-spacing: .1em; text-shadow: 0 1px 4px #000; pointer-events: none; }
@@ -43,6 +43,20 @@
   #help { position: fixed; right: 12px; bottom: 16px; background: var(--panel); border-radius: 10px; padding: 10px 14px; font-size: 14px; color: var(--dim); line-height: 1.5; pointer-events: none; }
   #help.hide { display: none; }
   #help kbd { color: var(--ink); font-family: inherit; font-weight: 600; }
+  #me { height: 100%; width: 100%; background: linear-gradient(90deg, #3aa86b, #9be07a); }
+  #cashchip { position: fixed; right: 12px; top: 30px; background: var(--panel); border-radius: 10px; padding: 6px 14px; font-size: 26px; font-weight: 600; color: #9be07a; pointer-events: none; }
+  #slots { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; transition: opacity .2s; }
+  .slot { position: relative; width: 74px; padding: 8px 6px 6px; background: var(--panel); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; text-align: center; font-size: 14px; letter-spacing: .04em; }
+  .slot.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .slot i { position: absolute; left: 6px; top: 3px; font-style: normal; font-size: 11px; color: var(--dim); }
+  .slot b { display: block; font-weight: 600; margin-top: 4px; }
+  .slot span { font-size: 13px; color: var(--accent); min-height: 16px; display: block; }
+  #ach { position: fixed; right: 16px; top: 80px; display: flex; gap: 12px; align-items: center; background: rgba(20,18,12,0.85); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 16px; opacity: 0; transition: opacity .4s; pointer-events: none; max-width: 320px; }
+  #ach .medal { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe08a, #c7861e); flex: none; }
+  #ach small { display: block; color: var(--accent); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+  #ach b { display: block; font-size: 20px; } #ach span { font-size: 14px; color: var(--dim); }
+  #hurt { background: radial-gradient(ellipse at center, transparent 45%, rgba(170,10,0,0.75) 100%); opacity: 0; }
+  #fade { background: #050608; opacity: 0; transition: opacity .8s; display: flex; align-items: center; justify-content: center; font-size: 26px; letter-spacing: .06em; }
   #paused { display: none; cursor: pointer; }
   #err { color: #ffb4a8; max-width: 520px; margin-top: 16px; }
 </style>
@@ -57,19 +71,25 @@
   <div class="chip"><span>Speed</span><b id="spd">0 mph</b></div>
   <div class="chip"><span>Tornado</span><b id="dst">-</b></div>
   <div class="chip"><span>Wind</span><b id="wnd">0 mph</b></div>
-  <div class="chip"><span>Truck</span><div id="hpwrap"><div id="hp"></div></div></div>
+  <div class="chip"><span>Truck</span><div id="hpwrap"><div id="hp"></div></div><span>You</span><div class="hpw" id="mewrap" style="margin-top:4px"><div id="me"></div></div></div>
 </div>
 <div id="help">
   <kbd>WASD</kbd> drive or walk · <kbd>Mouse</kbd> look · <kbd>Space</kbd> handbrake / jump<br>
-  <kbd>E</kbd> get in or out · <kbd>M</kbd> lean to radar · <kbd>Right mouse</kbd> camcorder<br>
-  <kbd>R</kbd> reset truck · <kbd>N</kbd> new storm · <kbd>Q</kbd> graphics · <kbd>H</kbd> hide help
+  <kbd>E</kbd> use, get in or out · <kbd>T</kbd> take gear from the bed · <kbd>1-5</kbd> gadgets<br>
+  <kbd>Click</kbd> use gadget · <kbd>Right mouse</kbd> camcorder · <kbd>F</kbd> flashlight · <kbd>L</kbd> headlights<br>
+  <kbd>G</kbd> anchors · <kbd>M</kbd> lean to radar · <kbd>R</kbd> reset truck · <kbd>N</kbd> new storm · <kbd>Q</kbd> graphics · <kbd>H</kbd> hide
 </div>
 <div id="fps"></div>
+<div id="cashchip"><span id="cash">$0</span></div>
+<div id="slots"></div>
+<div id="ach"><div class="medal"></div><div><small>Achievement</small><b id="achname"></b><span id="achdesc"></span></div></div>
+<div id="hurt" class="fx"></div>
+<div id="fade" class="fx"><span id="fadetext"></span></div>
 <div id="prompt"></div>
 <div id="toast"></div>
 <div id="loading" class="overlay"><h1>STORM<em>LINE</em></h1><div class="sub">Building the plains</div><div id="barwrap"><div id="bar"></div></div><div id="err"></div></div>
-<div id="intro" class="overlay" style="display:none"><h1>STORM<em>LINE</em></h1><div class="sub">First-person preview</div><button id="start">Start chasing</button>
-  <div class="keys"><kbd>W A S D</kbd><span>drive the truck, or walk</span><kbd>Mouse</kbd><span>look around</span><kbd>E</kbd><span>get in or out</span><kbd>Right mouse</kbd><span>camcorder, left click records</span><kbd>M</kbd><span>lean in to the dash radar</span><kbd>Q</kbd><span>graphics quality</span></div></div>
+<div id="intro" class="overlay" style="display:none"><h1>STORM<em>LINE</em></h1><div class="sub">You start at the HQ garage</div><button id="start">Start chasing</button>
+  <div class="keys"><kbd>W A S D</kbd><span>drive the truck, or walk</span><kbd>Mouse</kbd><span>look around</span><kbd>E</kbd><span>get in or out</span><kbd>Right mouse</kbd><span>camcorder, left click records</span><kbd>1 - 5</kbd><span>camcorder, flashlight, phone radar, probe, medkit</span><kbd>E</kbd><span>at HQ: TV tapes, garage, achievements, locker</span><kbd>T</kbd><span>grab probes and medkits from the truck bed</span><kbd>Q</kbd><span>graphics quality</span></div></div>
 <div id="paused" class="overlay"><div class="sub">Paused</div><button>Click to resume</button></div>
 <script>
   addEventListener('error', e => { const el = document.getElementById('err'); if (el) el.textContent = 'The preview could not start (' + (e.message || 'error') + '). It needs WebGL 2: try Chrome, Edge or Firefox with hardware acceleration on.'; });
