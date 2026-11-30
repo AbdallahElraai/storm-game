@@ -290,7 +290,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   // dashboard: one sculpted profile across the cab, a brow over the gauges, vents, glove box, radio
   const dS = new THREE.Shape(); dS.moveTo(0.98, 0.7); dS.lineTo(1.04, 1.21); dS.lineTo(0.66, 1.27); dS.quadraticCurveTo(0.5, 1.29, 0.46, 1.2); dS.lineTo(0.42, 0.98); dS.lineTo(0.55, 0.7); dS.lineTo(0.98, 0.7);
   intStatic.add(profile(dS, 1.72, dashM, 0.02));
-  { const brow = rounded(0.6, 0.06, 0.2, 0.03, dashM, 0.42, 1.33, 0.53); brow.rotation.x = -0.25; intStatic.add(brow); }
+  { const brow = rounded(0.6, 0.06, 0.2, 0.03, dashM, 0.42, 1.37, 0.61); brow.rotation.x = -0.25; intStatic.add(brow); }
   for (const x of [0.78, 0.12, -0.12, -0.78]) { intStatic.add(rounded(0.15, 0.07, 0.03, 0.02, trimIn, x, 1.17, 0.47)); for (let k = 0; k < 3; k++) intStatic.add(box(0.13, 0.008, 0.01, black, x, 1.15 + k * 0.02, 0.455)); }
   intStatic.add(rounded(0.5, 0.18, 0.04, 0.03, trimIn, -0.48, 1.03, 0.47));               // glove box
   intStatic.add(rounded(0.3, 0.2, 0.04, 0.02, trimIn, 0, 1.0, 0.45));                     // centre stack
@@ -326,7 +326,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   // gauge cluster
   const gCanvas = document.createElement('canvas'); gCanvas.width = 512; gCanvas.height = 192;
   const gTex = new THREE.CanvasTexture(gCanvas); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = 4;
-  const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 1.24, 0.47); gauges.lookAt(eyeW); gauges.userData.keep = true; interior.add(gauges);
+  const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 1.23, 0.47); gauges.lookAt(eyeW); gauges.userData.keep = true; interior.add(gauges);
   // steering wheel
   const wheelG = new THREE.Group(); wheelG.position.set(0.42, 1.27, 0.12); wheelG.lookAt(eyeW); interior.add(wheelG);
   const steer = new THREE.Group(); wheelG.add(steer);
