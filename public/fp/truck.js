@@ -329,7 +329,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   { const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.2, 40, 1, true, -1.05, 2.1).rotateX(Math.PI / 2), softM); cowl.position.set(0.42, 1.17, 0.56); intStatic.add(cowl);
     const lip = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.012, 8, 40, 2.1), trimIn); lip.rotation.z = Math.PI / 2 - 1.05; lip.position.set(0.42, 1.17, 0.46); intStatic.add(lip);
     const back = new THREE.Mesh(new THREE.CircleGeometry(0.27, 40, Math.PI / 2 - 1.05, 2.1), softM); back.position.set(0.42, 1.17, 0.655); back.rotation.y = Math.PI; intStatic.add(back); }
-  const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.165), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 1.285, 0.56); gauges.lookAt(eyeW); gauges.userData.keep = true; interior.add(gauges);
+  const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.165), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 1.285, 0.56); gauges.lookAt(eyeB); gauges.userData.keep = true; interior.add(gauges);
   { const glow = new THREE.PointLight(0xffb070, 0.25, 0.6, 2); glow.position.set(0.42, 1.3, 0.45); interior.add(glow); }
   // steering wheel: leather rim with stitching, three brushed spokes, padded hub, column with stalks
   const leather = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#2b2b2d'; x.fillRect(0, 0, 256, 32);
@@ -338,7 +338,7 @@ export function buildTruck(paintHex = 0xd8622a) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 1); return t; })();
   const wheelRimM = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leather, roughness: 0.62, emissive: 0x0a0a0a });
   const spokeM = new THREE.MeshStandardMaterial({ color: 0x8c9096, metalness: 0.85, roughness: 0.35 });
-  const wheelG = new THREE.Group(); wheelG.position.set(0.42, 1.29, 0.12); wheelG.lookAt(eyeW); interior.add(wheelG);
+  const wheelG = new THREE.Group(); wheelG.position.set(0.42, 1.29, 0.12); wheelG.lookAt(eyeB); interior.add(wheelG);
   const steer = new THREE.Group(); wheelG.add(steer);
   steer.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.026, 14, 64), wheelRimM));
   for (const a of [Math.PI * 0.18, Math.PI * 0.82]) { const g = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 10, 10, 0.32), wheelRimM); g.rotation.z = a - 0.16; steer.add(g); } // thumb grips
@@ -358,7 +358,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   const tabPos = V3(0.02, 1.43, 0.55);
   const caseM = new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.7 });
   const bumperM = new THREE.MeshStandardMaterial({ color: 0xe0782a, roughness: 0.55 });
-  const tab = new THREE.Group(); tab.position.copy(tabPos); tab.lookAt(eyeW); interior.add(tab);
+  const tab = new THREE.Group(); tab.position.copy(tabPos); tab.lookAt(eyeB); interior.add(tab);
   tab.add(rounded(0.4, 0.27, 0.03, 0.025, caseM, 0, 0, -0.017));
   for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) tab.add(rounded(0.06, 0.06, 0.04, 0.02, bumperM, x * 0.185, y * 0.12, -0.015));
   { const bezel = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.25), new THREE.MeshBasicMaterial({ color: 0x050607 })); bezel.position.z = 0.0005; tab.add(bezel); }
