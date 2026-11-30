@@ -35,6 +35,17 @@
   <div id="quick"></div>
 </div>
 <div id="loading"><div class="logo">STORMLINE</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">Loading the plains...</div></div>
+<script>
+(function () {
+  function show(msg) {
+    var box = document.getElementById('loading'), t = document.getElementById('loadtxt');
+    if (!box || !t || box.classList.contains('hidden')) return;
+    t.textContent = 'Stormline could not start (' + msg + '). It needs WebGL: try Chrome, Edge or Firefox with hardware acceleration on.';
+  }
+  addEventListener('error', function (e) { show(e.message || 'script error'); });
+  addEventListener('unhandledrejection', function (e) { show((e.reason && e.reason.message) || String(e.reason)); });
+})();
+</script>
 <script type="module" src="main.js"></script>
 </body>
 </html>
