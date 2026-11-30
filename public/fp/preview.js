@@ -98,7 +98,7 @@ function filmScore(dt) {
 
 // ---------- main loop ----------
 const FIXED = 1 / 120; let acc = 0, last = performance.now(), fpsT = 0, fpsN = 0, fps = 60, radarT = 0;
-const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), eye = new THREE.Vector3(), tmpV = new THREE.Vector3();
+const leanQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), eye = new THREE.Vector3(), tmpV = new THREE.Vector3();
 const storm = { x: 0, z: 0, vx: 0, vz: 0 };
 function frame(now) {
   requestAnimationFrame(frame);
@@ -142,19 +142,22 @@ function frame(now) {
   if (mode === 'drive') {
     lean += ((leanOn ? 1 : 0) - lean) * Math.min(1, dt * 5);
     eye.copy(V.eyeLocal);
-    if (lean > 0.001) eye.lerp(tmpV.copy(V.screenLocal).add(new THREE.Vector3(0.05, 0.3, -0.45)), lean * 0.75);
+    if (lean > 0.001) eye.lerp(tmpV.copy(V.screenLocal).addScaledVector(V.screenNormal, 0.42), lean);
     V.root.localToWorld(eye);
     const sh = truck.shake * 0.03 + Math.min(1, Math.abs(truck.speed) / 30) * 0.002;
     cam.position.copy(eye).add(tmpV.set((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, 0));
-    const ly = THREE.MathUtils.lerp(yaw, 0.15, lean), lp = THREE.MathUtils.lerp(pitch, -0.62, lean);
-    tmpE.set(lp, ly + Math.PI, 0, 'YXZ'); tmpQ.setFromEuler(tmpE);
+    tmpE.set(pitch, yaw + Math.PI, 0, 'YXZ'); tmpQ.setFromEuler(tmpE);
     cam.quaternion.copy(truck.quat).multiply(tmpQ);
+    if (lean > 0.001) { // look straight at the dash radar
+      const n = V.screenNormal; leanQ.setFromEuler(tmpE.set(Math.asin(-n.y), Math.atan2(n.x, n.z), 0, "YXZ"));
+      cam.quaternion.slerp(leanQ.premultiply(truck.quat), lean);
+    }
   } else {
     const bob = Math.sin(walker.bob * 2) * 0.04;
     cam.position.set(walker.pos.x, walker.pos.y + 1.65 + bob, walker.pos.z);
     cam.rotation.set(pitch, yaw + Math.PI, Math.sin(walker.bob) * 0.006, 'YXZ');
   }
-  const fov = 75 - zoom * 45 - lean * 20; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  const fov = 75 - zoom * 45 - lean * 25; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
 
   // filming
   if (rec) footage += filmScore(dt);

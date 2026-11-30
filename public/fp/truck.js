@@ -86,16 +86,19 @@ export function buildTruck(paintHex = 0xd8622a) {
   // dashboard
   const dashTop = rounded(1.86, 0.18, 0.5, 0.06, dash); dashTop.position.set(0, 0.72, 0.86); dashTop.rotation.x = -0.12; interior.add(dashTop);
   const dashLow = box(1.86, 0.36, 0.3, dash, 0, 0.5, 0.78); interior.add(dashLow);
-  const hoodCluster = rounded(0.56, 0.12, 0.26, 0.05, dash); hoodCluster.position.set(0.42, 0.86, 0.74); interior.add(hoodCluster);
+  const hoodCluster = rounded(0.56, 0.05, 0.22, 0.02, dash); hoodCluster.position.set(0.42, 0.95, 0.72); interior.add(hoodCluster);
   // gauge cluster canvas
   const gCanvas = document.createElement('canvas'); gCanvas.width = 512; gCanvas.height = 192;
   const gTex = new THREE.CanvasTexture(gCanvas); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = 4;
-  const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.17), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 0.78, 0.66); gauges.rotation.set(-0.25, Math.PI, 0); interior.add(gauges);
+  const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.17), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 0.84, 0.66); gauges.rotation.set(-0.46, Math.PI, 0, 'YXZ'); interior.add(gauges);
+  const gaugeBack = box(0.54, 0.2, 0.06, dash, 0.42, 0.835, 0.70); gaugeBack.rotation.x = 0.46; interior.add(gaugeBack);
   // centre radar screen canvas
   const rCanvas = document.createElement('canvas'); rCanvas.width = 512; rCanvas.height = 320;
   const rTex = new THREE.CanvasTexture(rCanvas); rTex.colorSpace = THREE.SRGBColorSpace; rTex.anisotropy = 4;
-  const screenFrame = rounded(0.42, 0.28, 0.05, 0.02, plastic); screenFrame.position.set(-0.08, 0.82, 0.69); screenFrame.rotation.set(-0.3, 0.32, 0); interior.add(screenFrame);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.24), new THREE.MeshBasicMaterial({ map: rTex, toneMapped: false })); screen.position.set(-0.075, 0.82, 0.663); screen.rotation.set(-0.3, Math.PI + 0.32, 0); screen.rotation.order = 'YXZ'; screen.rotation.set(0.3, Math.PI + 0.32, 0); interior.add(screen);
+  const tab = new THREE.Group(); tab.position.set(0.02, 0.98, 0.66); tab.rotation.set(-0.24, 2.61, 0, 'YXZ'); interior.add(tab);
+  const screenFrame = rounded(0.42, 0.28, 0.03, 0.015, plastic); screenFrame.position.z = -0.02; tab.add(screenFrame);
+  interior.add(rodBetween(new THREE.Vector3(0.02, 0.86, 0.70), new THREE.Vector3(0.02, 0.98, 0.68), 0.015, plastic));
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.39, 0.25), new THREE.MeshBasicMaterial({ map: rTex, toneMapped: false })); tab.add(screen);
   // radio and vents
   interior.add(box(0.3, 0.08, 0.04, new THREE.MeshBasicMaterial({ color: 0x9fe6c8 }), -0.08, 0.58, 0.625));
   [0.75, 0.1, -0.35, -0.75].forEach(x => interior.add(box(0.16, 0.06, 0.03, plastic, x, 0.7, 0.62)));
@@ -129,7 +132,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   const eye = new THREE.Vector3(0.42, 1.17, -0.02); // driver's eyes, body coordinates (body is offset -0.2)
   return {
     root, body, shell, interior, wheels, steer, gauges: { canvas: gCanvas, tex: gTex }, radar: { canvas: rCanvas, tex: rTex, mesh: screen },
-    eyeLocal: new THREE.Vector3(eye.x, eye.y - 0.2, eye.z), screenLocal: new THREE.Vector3(-0.075, 0.62, 0.663),
+    eyeLocal: new THREE.Vector3(eye.x, eye.y - 0.2, eye.z), screenLocal: new THREE.Vector3(0.02, 0.78, 0.66), screenNormal: new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(-0.24, 2.61, 0, 'YXZ')),
     setInside(v) { shell.visible = !v; interior.visible = v; },
   };
 }
