@@ -287,15 +287,16 @@ export async function tapesPanel(P, hq) {
   el.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { const t = list.find(x => x.id == b.dataset.play); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(t.blob); v.style.display = 'block'; v.play().catch(() => { }); });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await Tapes.del(Number(b.dataset.del)); hq.refreshTV(); tapesPanel(P, hq); });
 }
-export function dayPanel(P, prog, onCollect, onGarage) {
+export function dayPanel(P, prog, onCollect, onGarage, onReplay) {
   const l = prog.log, ms = prog.missions;
   const row = (a, b, sub = '', cls = '') => `<div class="row ${cls}"><div class="grow"><b>${a}</b>${sub ? `<span>${sub}</span>` : ''}</div><b>${b}</b></div>`;
-  const el = P.show(`<h2>Day ${prog.day} wrap</h2><p class="sub">Your clips are playing on the TV</p>
+  const el = P.show(`<h2>Day ${prog.day} wrap</h2><p class="sub">Today's clips just played on the TV</p>
     ${row('Footage sold', money(l.footagePay), l.clips + (l.clips === 1 ? ' clip' : ' clips') + ' brought home')}
     ${row('Probe data', money(l.probePay + l.dataPay), l.probe ? l.probe + ' direct hit' + (l.probe > 1 ? 's' : '') : '')}
     ${ms.map(m => row((m.done ? '✓ ' : '✗ ') + (m.bonus ? 'Bonus: ' : 'Mission: ') + m.title, m.done ? money(m.reward) : '-', '', m.done ? 'ach on' : '')).join('')}
     ${row('Total to collect', money(prog.dayTotal()))}
-    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button data-collect>Collect ${money(prog.dayTotal())}</button></div>`);
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="ghost" data-replay>Replay clips</button><button data-collect>Collect ${money(prog.dayTotal())}</button></div>`, true);
+  el.querySelector('[data-replay]').onclick = () => onReplay && onReplay();
   el.querySelector('[data-collect]').onclick = () => { const pay = prog.nextDay(); onCollect(pay); briefingPanel(P, prog, onGarage, pay); };
 }
 export function briefingPanel(P, prog, onGarage, paid) {
