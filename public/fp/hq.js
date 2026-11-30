@@ -51,19 +51,68 @@ export const ACHIEVEMENTS = [
   ['loaded', 'Fully loaded', 'Buy every upgrade'],
 ];
 export class Progress {
-  constructor() {
-    let s = {}; try { s = JSON.parse(localStorage.getItem('sl_save') || '{}'); } catch (e) { s = {}; }
+  // crew data (money, upgrades, day, missions, today's log) is shared by the crew and run by the host;
+  // personal data (name, look, job, achievements) stays in this browser.
+  constructor(crewKey = 'sl_save') {
+    const load = k => { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } };
+    const s = crewKey ? load(crewKey) : {}; let me = load('sl_me');
+    if (!me.look) { const old = load('sl_save'); me = { look: old.look, ach: old.ach }; }
+    this.crewKey = crewKey; this.look = { ...DEFAULT_LOOK, ...(me.look || {}) }; this.ach = me.ach || {}; this.name = me.name || ''; this.job = me.job || 'camera';
+    this.onUnlock = null; this.onCash = null; this.net = null; this.crewDirty = false;
+    this.applyCrew(s);
+  }
+  applyCrew(s) {
+    s = s || {};
     this.cash = s.cash ?? 500; this.earned = s.earned ?? 0; this.up = { engine: 0, tires: 0, armor: 0, anchors: 0, radar: 0, probes: 0, medkits: 0, camcorder: 0, boots: 0, ...(s.up || {}) };
-    this.paint = s.paint ?? 0; this.paints = s.paints || [0]; this.look = { ...DEFAULT_LOOK, ...(s.look || {}) }; this.ach = s.ach || {}; this.onUnlock = null; this.onCash = null;
+    this.paint = s.paint ?? 0; this.paints = s.paints || [0];
     this.day = s.day ?? 1; this.missions = s.missions || makeMissions(this.day); this.log = { ...newDayLog(), ...(s.log || {}) };
   }
-  save() { try { localStorage.setItem('sl_save', JSON.stringify({ cash: this.cash, earned: this.earned, up: this.up, paint: this.paint, paints: this.paints, look: this.look, ach: this.ach, day: this.day, missions: this.missions, log: this.log })); } catch (e) { } }
-  addCash(n) { if (!n) return; this.cash += n; if (n > 0) this.earned += n; if (this.earned >= 10000) this.unlock('funded'); this.dirty = true; if (this.onCash) this.onCash(n); }
+  crewData() { return { cash: this.cash, earned: this.earned, up: this.up, paint: this.paint, paints: this.paints, day: this.day, missions: this.missions, log: this.log }; }
+  get client() { return !!(this.net && !this.net.isHost); }
+  save() {
+    try { localStorage.setItem('sl_me', JSON.stringify({ look: this.look, ach: this.ach, name: this.name, job: this.job })); } catch (e) { }
+    if (this.client) return;
+    try { if (this.crewKey) localStorage.setItem(this.crewKey, JSON.stringify(this.crewData())); } catch (e) { }
+    this.crewDirty = true;
+  }
+  // ---- crew changes: a friend's browser applies them at once and also tells the host, whose copy wins ----
+  op(o) { if (this.client) this.net.op(o); }
+  applyOp(o) { // host side
+    const L = this.log;
+    switch (o.k) {
+      case 'add': if (o.f in L && typeof o.v === 'number' && isFinite(o.v)) L[o.f] += o.v; break;
+      case 'min': if (o.f in L && typeof o.v === 'number') L[o.f] = Math.min(L[o.f], o.v); break;
+      case 'max': if (o.f in L && typeof o.v === 'number') L[o.f] = Math.max(L[o.f], o.v); break;
+      case 'started': L.started = true; break;
+      case 'cash': if (typeof o.v === 'number' && o.v < 0 && o.v >= -1000) this._cash(o.v); break;
+      case 'buy': this._buy(o.key); break;
+      case 'paint': this._paint(o.i); break;
+      case 'done': { const m = this.missions[o.i]; if (m && missionDone(m, L)) m.done = true; break; }
+    }
+    this.save();
+  }
+  // a friend's small changes are batched and sent to the host about once a second
+  logAdd(f, v) { if (!v) return; this.log[f] += v; this.dirty = true; if (this.client) (this.pend ||= {})[f] = (this.pend[f] || 0) + v; }
+  logMin(f, v) { if (v < this.log[f]) { this.log[f] = v; this.dirty = true; this.op({ k: 'min', f, v }); } }
+  logMax(f, v) { if (v > this.log[f] + 0.5) { this.log[f] = v; this.dirty = true; if (this.client) (this.pendMax ||= {})[f] = v; } }
+  flush() {
+    if (!this.client) { this.pend = this.pendMax = null; return; }
+    if (this.pend) { for (const [f, v] of Object.entries(this.pend)) this.op({ k: 'add', f, v }); this.pend = null; }
+    if (this.pendMax) { for (const [f, v] of Object.entries(this.pendMax)) this.op({ k: 'max', f, v }); this.pendMax = null; }
+  }
+  // the host's copy arrived: keep the friend's own not-yet-sent changes on top of it
+  receive(d) { const pend = this.pend, pm = this.pendMax; this.applyCrew(d); if (pend) for (const [f, v] of Object.entries(pend)) this.log[f] += v; if (pm) for (const [f, v] of Object.entries(pm)) this.log[f] = Math.max(this.log[f], v); }
+  start() { if (this.log.started) return false; this.log.started = true; this.save(); this.op({ k: 'started' }); return true; }
+  _cash(n) { this.cash += n; if (n > 0) this.earned += n; if (this.earned >= 10000) this.unlock('funded'); this.dirty = true; if (this.onCash) this.onCash(n); }
+  addCash(n) { if (!n) return; this._cash(n); this.op({ k: 'cash', v: n }); }
   unlock(id) { if (this.ach[id]) return false; this.ach[id] = Date.now(); this.save(); const a = ACHIEVEMENTS.find(x => x[0] === id); if (a && this.onUnlock) this.onUnlock(a); return true; }
-  buy(k) { const u = UPGRADES[k], lvl = this.up[k]; if (lvl >= u.cost.length) return 'max'; const c = u.cost[lvl]; if (this.cash < c) return 'cash'; this.cash -= c; this.up[k]++; this.save(); if (Object.keys(UPGRADES).every(x => this.up[x] >= UPGRADES[x].cost.length)) this.unlock('loaded'); return 'ok'; }
+  _buy(k) { const u = UPGRADES[k]; if (!u) return 'no'; const lvl = this.up[k]; if (lvl >= u.cost.length) return 'max'; const c = u.cost[lvl]; if (this.cash < c) return 'cash'; this.cash -= c; this.up[k]++; this.save(); if (Object.keys(UPGRADES).every(x => this.up[x] >= UPGRADES[x].cost.length)) this.unlock('loaded'); return 'ok'; }
+  buy(k) { const r = this._buy(k); if (r === 'ok') this.op({ k: 'buy', key: k }); return r; }
+  _paint(i) { i = Number(i); if (!PAINTS[i]) return false; if (!this.paints.includes(i)) { if (this.cash < 250) return false; this.cash -= 250; this.paints.push(i); } this.paint = i; this.save(); return true; }
+  setPaint(i) { if (this._paint(i)) this.op({ k: 'paint', i }); }
   get pending() { const l = this.log; return Math.round(l.footagePay + l.probePay + l.dataPay); }
   dayTotal() { return this.pending + this.missions.reduce((t, m) => t + (m.done ? m.reward : 0), 0); }
-  nextDay() { const pay = this.dayTotal(); this.addCash(pay); this.day++; this.missions = makeMissions(this.day); this.log = newDayLog(); this.save(); return pay; }
+  nextDay() { const pay = this.dayTotal(); this._cash(pay); this.day++; this.missions = makeMissions(this.day); this.log = newDayLog(); this.save(); return pay; }
   stats() { const u = this.up; return { film: 1 + 0.25 * (u.camcorder || 0), boots: 1 + 0.12 * (u.boots || 0), power: 1 + 0.15 * u.engine, grip: 1 + 0.08 * u.tires, armor: 1 - 0.18 * u.armor, anchors: u.anchors > 0, range: 2000 + 1000 * u.radar, probes: 3 + u.probes, medkits: 2 + u.medkits }; }
 }
 
@@ -297,7 +346,7 @@ export function dayPanel(P, prog, onCollect, onGarage, onReplay) {
     ${row('Total to collect', money(prog.dayTotal()))}
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="ghost" data-replay>Replay clips</button><button data-collect>Collect ${money(prog.dayTotal())}</button></div>`, true);
   el.querySelector('[data-replay]').onclick = () => onReplay && onReplay();
-  el.querySelector('[data-collect]').onclick = () => { const pay = prog.nextDay(); onCollect(pay); briefingPanel(P, prog, onGarage, pay); };
+  el.querySelector('[data-collect]').onclick = (e) => { e.target.disabled = true; e.target.textContent = 'Collecting…'; onCollect(); };
 }
 export function briefingPanel(P, prog, onGarage, paid) {
   const ms = prog.missions;
@@ -318,7 +367,7 @@ export function garagePanel(P, prog, onChange) {
     const el = P.show(`<h2>Garage</h2><p class="sub">Cash ${money(prog.cash)} · repairs are free in the bay</p>${ups}<div class="row"><div class="grow"><b>Paint</b><div>${paints}</div></div></div>${P.foot()}`);
     P.wire(el);
     el.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => { prog.buy(b.dataset.buy); onChange(); draw(); });
-    el.querySelectorAll('[data-paint]').forEach(b => b.onclick = () => { const i = Number(b.dataset.paint); if (!prog.paints.includes(i)) { if (prog.cash < 250) return; prog.cash -= 250; prog.paints.push(i); } prog.paint = i; prog.save(); onChange(); draw(); });
+    el.querySelectorAll('[data-paint]').forEach(b => b.onclick = () => { prog.setPaint(Number(b.dataset.paint)); onChange(); draw(); });
   };
   draw();
 }

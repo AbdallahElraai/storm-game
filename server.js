@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Sim = require('./shared/sim.js');
+const crewRooms = require('./crew.js');
 
 const PORT = +process.env.PORT || 8080;
 const ROOT = __dirname;
@@ -12,13 +13,14 @@ const SAVE_DIR = path.join(ROOT, 'saves');
 const MAX_PLAYERS = 8;
 const TICK = 1 / 20;
 fs.mkdirSync(SAVE_DIR, { recursive: true });
+const crews = crewRooms(SAVE_DIR);
 
 // ---------- static files ----------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.glb': 'model/gltf-binary', '.json': 'application/json', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 function serveStatic(req, res) {
   let url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/') url = '/index.html';
-  if (url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok ' + rooms.size + ' rooms'); }
+  if (url === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('ok ' + rooms.size + ' rooms ' + crews.rooms.size + ' crews'); }
   if (url === '/leaderboard') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(readJSON(path.join(SAVE_DIR, '_leaderboard.json'), []))); }
   const base = url.startsWith('/shared/') ? ROOT : path.join(ROOT, 'public');
   const file = path.normalize(path.join(base, url));
@@ -129,6 +131,7 @@ function broadcast(room, obj) { const s = JSON.stringify(obj); for (const c of r
 // ---------- server ----------
 const server = http.createServer(serveStatic);
 server.on('upgrade', (req, socket) => {
+  if (req.url.startsWith('/fpws')) { const w = wsAccept(req, socket); if (w) crews.attach(w); return; }
   if (!req.url.startsWith('/ws')) return socket.destroy();
   const ws = wsAccept(req, socket); if (!ws) return;
   let room = null, pid = null;

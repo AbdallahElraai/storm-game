@@ -2,50 +2,176 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0d0f11">
 <title>Stormline</title>
-<link rel="stylesheet" href="style.css">
-<script type="importmap">
-{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/" } }
-</script>
-<script src="shared/story.js"></script>
-<script src="shared/sim.js"></script>
+<style>
+  :root { --ink: #f3efe6; --dim: rgba(243,239,230,0.62); --accent: #e8a23a; --danger: #e5483a; --panel: rgba(12,14,16,0.55); }
+  html, body { margin: 0; height: 100%; background: #0d0f11; color: var(--ink); font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; overflow: hidden; user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .fx { position: fixed; inset: 0; pointer-events: none; }
+  #vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%); transition: box-shadow .4s; }
+  body.danger #vignette { box-shadow: inset 0 0 160px rgba(160,20,10,0.45); }
+  #grain { opacity: .07; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); animation: g .25s steps(3) infinite; }
+  @keyframes g { 0% { transform: translate(0,0) } 33% { transform: translate(-6px,4px) } 66% { transform: translate(5px,-3px) } }
+  #hud { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 10px; align-items: flex-end; pointer-events: none; transition: opacity .2s; }
+  .chip { background: var(--panel); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 12px; min-width: 84px; }
+  .chip b { display: block; font-size: 24px; letter-spacing: .02em; font-weight: 600; }
+  .chip span { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
+  #hpwrap, .hpw { width: 120px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  #hp { height: 100%; width: 100%; background: linear-gradient(90deg, #d8622a, #e8c23a); }
+  #fps { position: fixed; right: 12px; top: 10px; font: 12px ui-monospace, monospace; color: var(--dim); }
+  #prompt { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); font-size: 20px; letter-spacing: .1em; text-shadow: 0 1px 4px #000; pointer-events: none; }
+  #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); background: var(--panel); padding: 8px 16px; border-radius: 8px; font-size: 18px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,0.7); pointer-events: none; }
+  #cam { opacity: 0; transition: opacity .1s; }
+  #cam .frame { position: absolute; inset: 7% 9%; border: 2px solid rgba(255,255,255,0.7); }
+  #cam .frame::before, #cam .frame::after { content: ""; position: absolute; left: 50%; top: 50%; width: 40px; height: 2px; background: rgba(255,255,255,0.7); transform: translate(-50%,-50%); }
+  #cam .frame::after { width: 2px; height: 40px; }
+  #cam .tl { position: absolute; left: 11%; top: 9%; font: 600 20px ui-monospace, monospace; }
+  #cam .tr { position: absolute; right: 11%; top: 9%; font: 600 20px ui-monospace, monospace; }
+  #recdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--danger); margin-right: 8px; vertical-align: middle; }
+  #cam .bl { position: absolute; left: 11%; bottom: 9%; font: 14px ui-monospace, monospace; color: var(--dim); }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; background: radial-gradient(ellipse at 50% 40%, rgba(30,34,38,0.6), rgba(5,6,8,0.92)); text-align: center; padding: 16px; box-sizing: border-box; }
+  h1 { font-size: clamp(48px, 9vw, 96px); margin: 0; letter-spacing: .06em; font-weight: 700; }
+  h1 em { color: var(--accent); font-style: normal; }
+  .sub { color: var(--dim); font-size: 18px; letter-spacing: .14em; text-transform: uppercase; margin: 4px 0 28px; }
+  #barwrap { width: min(320px, 80vw); height: 4px; background: rgba(255,255,255,0.12); border-radius: 2px; overflow: hidden; }
+  #bar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  button { font: 600 22px inherit; font-family: inherit; letter-spacing: .12em; text-transform: uppercase; color: #111; background: var(--accent); border: 0; padding: 12px 36px; border-radius: 8px; cursor: pointer; }
+  .keys { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin-top: 26px; font-size: 16px; text-align: left; color: var(--dim); }
+  .keys kbd { color: var(--ink); font-family: inherit; font-weight: 600; }
+  #help { position: fixed; right: 12px; bottom: 16px; background: var(--panel); border-radius: 10px; padding: 10px 14px; font-size: 14px; color: var(--dim); line-height: 1.5; pointer-events: none; }
+  #help.hide { display: none; }
+  #help kbd { color: var(--ink); font-family: inherit; font-weight: 600; }
+  #me { height: 100%; width: 100%; background: linear-gradient(90deg, #3aa86b, #9be07a); }
+  #cashchip { position: fixed; right: 12px; top: 30px; background: var(--panel); border-radius: 10px; padding: 6px 14px; font-size: 26px; font-weight: 600; color: #9be07a; pointer-events: none; }
+  #slots { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; transition: opacity .2s; }
+  .slot { position: relative; width: 74px; padding: 8px 6px 6px; background: var(--panel); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; text-align: center; font-size: 14px; letter-spacing: .04em; }
+  .slot.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .slot i { position: absolute; left: 6px; top: 3px; font-style: normal; font-size: 11px; color: var(--dim); }
+  .slot b { display: block; font-weight: 600; margin-top: 4px; }
+  .slot span { font-size: 13px; color: var(--accent); min-height: 16px; display: block; }
+  #ach { position: fixed; right: 16px; top: 80px; display: flex; gap: 12px; align-items: center; background: rgba(20,18,12,0.85); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 16px; opacity: 0; transition: opacity .4s; pointer-events: none; max-width: 320px; }
+  #ach .medal { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe08a, #c7861e); flex: none; }
+  #ach small { display: block; color: var(--accent); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+  #ach b { display: block; font-size: 20px; } #ach span { font-size: 14px; color: var(--dim); }
+  #hurt { background: radial-gradient(ellipse at center, transparent 45%, rgba(170,10,0,0.75) 100%); opacity: 0; }
+  #fade { background: #050608; opacity: 0; transition: opacity .8s; display: flex; align-items: center; justify-content: center; font-size: 26px; letter-spacing: .06em; }
+  #mission { position: fixed; left: 16px; top: 14px; background: var(--panel); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 14px 10px; min-width: 260px; max-width: 360px; pointer-events: none; transition: opacity .2s; font-size: 16px; }
+  #mission small { display: block; color: var(--accent); font-size: 13px; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 4px; }
+  #mission div { padding: 3px 0; line-height: 1.2; } #mission div i { font-style: normal; color: var(--accent); margin-right: 7px; }
+  #mission div span { display: block; color: var(--dim); font-size: 14px; margin-left: 18px; } #mission div.done { color: #9be07a; } #mission div.done span { color: #9be07a; }
+  #mission em { display: block; font-style: normal; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); color: #9be07a; font-size: 15px; }
+  #paused { display: none; cursor: pointer; }
+  #err { color: #ffb4a8; max-width: 520px; margin-top: 16px; }
+  /* lobby */
+  #lobby { display: none; z-index: 30; overflow-y: auto; justify-content: flex-start; padding-top: max(4vh, 16px); }
+  #lobby .lcard { width: min(760px, 100%); text-align: left; }
+  #lobby label { display: block; color: var(--dim); font-size: 14px; letter-spacing: .14em; text-transform: uppercase; margin: 14px 0 6px; }
+  #lobby input { font: 600 22px inherit; font-family: inherit; color: var(--ink); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 10px 14px; width: 100%; box-sizing: border-box; }
+  #lcode { text-transform: uppercase; letter-spacing: .3em; width: 160px !important; }
+  #ljobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .job { text-align: left; text-transform: none; letter-spacing: 0; background: rgba(255,255,255,0.06); color: var(--ink); border: 1px solid rgba(255,255,255,0.12); padding: 10px 12px; font-size: 16px; }
+  .job b { display: block; font-size: 20px; } .job span { color: var(--dim); font-size: 14px; font-weight: 400; }
+  .job.on { border-color: var(--accent); background: rgba(232,162,58,0.16); }
+  .lrow { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 22px; }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid rgba(255,255,255,0.3); }
+  #lobbyerr { color: #ffb4a8; margin-top: 12px; min-height: 20px; }
+  #loadnote { color: var(--dim); font-size: 14px; letter-spacing: .1em; margin-top: 18px; }
+  .pulse { animation: pulse 1.2s ease-in-out infinite; } @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(232,162,58,0.35); } }
+  .share { display: inline-block; margin-top: 10px; text-transform: none; letter-spacing: 0; }
+  .share input { font: 16px ui-monospace, monospace; width: min(360px, 70vw); background: rgba(255,255,255,0.08); color: var(--ink); border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 6px 8px; }
+  .share button { font-size: 15px; padding: 7px 14px; }
+  #introsub b { color: var(--accent); letter-spacing: .2em; }
+  /* crew list and the navigator's compass */
+  #crew { position: fixed; right: 12px; top: 74px; background: var(--panel); border-radius: 10px; padding: 6px 12px 8px; min-width: 190px; font-size: 15px; pointer-events: none; display: none; }
+  #crew small { display: block; color: var(--accent); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+  #crew div { padding: 3px 0; position: relative; } #crew div span { display: block; color: var(--dim); font-size: 12px; }
+  #crew div i { display: block; height: 3px; background: #3aa86b; border-radius: 2px; margin-top: 2px; max-width: 100%; }
+  #nav { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); display: none; text-align: center; pointer-events: none; }
+  #navarrow { width: 0; height: 0; margin: 0 auto; border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 30px solid var(--accent); filter: drop-shadow(0 1px 3px #000); }
+  #navtext { font-size: 16px; text-shadow: 0 1px 4px #000; margin-top: 2px; }
+  /* phones */
+  #touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #tlook { position: absolute; left: 40%; right: 0; top: 0; bottom: 0; pointer-events: auto; touch-action: none; }
+  #tstick { position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: 26px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.22); pointer-events: auto; touch-action: none; }
+  #tknob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(243,239,230,0.55); }
+  #tbtns { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: 18px; display: grid; grid-template-columns: repeat(3, 64px); gap: 8px; direction: rtl; }
+  #touch button { pointer-events: auto; touch-action: none; width: 64px; height: 64px; padding: 0; border-radius: 50%; font-size: 15px; letter-spacing: .04em; background: rgba(12,14,16,0.55); color: var(--ink); border: 2px solid rgba(255,255,255,0.3); direction: ltr; }
+  #touch button.down, #touch button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+  #touch button[data-b="use"] { background: rgba(232,162,58,0.35); }
+  #ttop { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 54px; display: flex; gap: 8px; }
+  #ttop button { width: 44px !important; height: 44px !important; font-size: 13px !important; }
+  #portrait { display: none; z-index: 40; }
+  body.touch.portrait #portrait { display: flex; }
+  body.touch #help, body.touch .keys, body.touch #cross { display: none; }
+  body.touch #hud { left: auto; right: 50%; transform: translateX(50%); bottom: auto; top: 8px; gap: 6px; }
+  body.touch .chip { min-width: 0; padding: 4px 8px; } body.touch .chip b { font-size: 17px; } body.touch .chip span { font-size: 10px; }
+  body.touch #hpwrap, body.touch .hpw { width: 70px; }
+  body.touch #mission { font-size: 13px; min-width: 0; max-width: 34vw; padding: 6px 10px; top: 8px; left: max(8px, env(safe-area-inset-left)); }
+  body.touch #mission div span { font-size: 11px; }
+  body.touch #cashchip { top: 8px; font-size: 18px; right: max(8px, env(safe-area-inset-right)); }
+  body.touch #fps { display: none; }
+  body.touch #crew { top: 104px; min-width: 0; font-size: 13px; }
+  body.touch #nav { top: 64px; }
+  body.touch #slots { bottom: 166px; right: max(14px, env(safe-area-inset-right)); left: auto; transform: none; z-index: 6; flex-direction: column; }
+  body.touch .slot { width: 64px; padding: 4px; font-size: 11px; } body.touch .slot i { display: none; } body.touch .slot b { margin-top: 0; }
+  body.touch #prompt { top: 54%; font-size: 17px; }
+  body.touch #toast { font-size: 15px; top: 26%; max-width: 70vw; text-align: center; }
+  body.touch #ach { top: auto; bottom: 170px; right: auto; left: 12px; }
+  body.touch #slpanel .card { max-height: 92vh; overflow-y: auto; }
+  body.touch h1 { font-size: clamp(36px, 8vw, 72px); }
+  @media (max-height: 500px) { .overlay .sub { margin-bottom: 12px; } }
+
+</style>
 </head>
 <body>
-<canvas id="gl"></canvas>
-<canvas id="aim"></canvas>
-<div id="dmgflash"></div>
-<div id="ui"></div>
-<div id="hud" class="hidden">
-  <div id="topbar">
-    <div id="mtitle"></div>
-    <div id="timer"></div>
-    <div id="dpbox"><span id="dp">0</span><small>data</small></div>
-  </div>
-  <div id="objectives"></div>
-  <div id="vanbox"></div>
-  <div id="crewbox"></div>
-  <div id="radio"></div>
-  <div id="rolebar"></div>
-  <div id="panel"></div>
-  <canvas id="minimap" width="220" height="220"></canvas>
-  <canvas id="bigmap" class="hidden"></canvas>
-  <div id="centermsg"></div>
-  <div id="banner"></div>
-  <div id="quick"></div>
+<canvas id="c"></canvas>
+<div id="vignette" class="fx"></div>
+<div id="grain" class="fx"></div>
+<div id="cross"></div>
+<div id="cam" class="fx"><div class="frame"></div><div class="tl"><span id="recdot"></span><span id="rectime">STBY</span></div><div class="tr">FOOTAGE <span id="ftg">0</span></div><div class="bl">VIDEO · left click starts and stops recording · clips play on the HQ TV at the end of the day</div></div>
+<div id="hud">
+  <div class="chip"><span>Speed</span><b id="spd">0 mph</b></div>
+  <div class="chip"><span>Tornado</span><b id="dst">-</b></div>
+  <div class="chip"><span>Wind</span><b id="wnd">0 mph</b></div>
+  <div class="chip"><span>Truck</span><div id="hpwrap"><div id="hp"></div></div><span>You</span><div class="hpw" id="mewrap" style="margin-top:4px"><div id="me"></div></div></div>
 </div>
-<div id="loading"><div class="logo">STORMLINE</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">Loading the plains...</div></div>
+<div id="help">
+  <kbd>WASD</kbd> drive or walk · <kbd>Mouse</kbd> look · <kbd>Space</kbd> handbrake / jump<br>
+  <kbd>E</kbd> use, get in or out · <kbd>T</kbd> take gear from the bed · <kbd>1-5</kbd> gadgets<br>
+  <kbd>Click</kbd> use gadget · <kbd>Right mouse</kbd> camcorder · <kbd>F</kbd> flashlight · <kbd>L</kbd> headlights<br>
+  <kbd>G</kbd> anchors · <kbd>M</kbd> lean to radar · <kbd>R</kbd> reset truck · <kbd>N</kbd> new storm · <kbd>Q</kbd> graphics · <kbd>H</kbd> hide
+</div>
+<div id="fps"></div>
+<div id="crew"></div>
+<div id="nav"><div id="navarrow"></div><div id="navtext"></div></div>
+<div id="cashchip"><span id="cash">$0</span></div>
+<div id="slots"></div>
+<div id="mission"></div>
+<div id="ach"><div class="medal"></div><div><small id="achkind">Achievement</small><b id="achname"></b><span id="achdesc"></span></div></div>
+<div id="hurt" class="fx"></div>
+<div id="fade" class="fx"><span id="fadetext"></span></div>
+<div id="prompt"></div>
+<div id="toast"></div>
+<div id="loading" class="overlay"><h1>STORM<em>LINE</em></h1><div class="sub" id="loadsub">Building the plains</div><div id="barwrap"><div id="bar"></div></div><div id="err"></div></div>
+<div id="intro" class="overlay" style="display:none"><h1>STORM<em>LINE</em></h1><div class="sub" id="introsub">You start at the HQ garage</div><button id="start">Start chasing</button>
+  <div class="keys"><kbd>W A S D</kbd><span>drive the truck, or walk</span><kbd>Mouse</kbd><span>look around</span><kbd>E</kbd><span>get in or out</span><kbd>Right mouse</kbd><span>camcorder, left click records</span><kbd>1 - 5</kbd><span>camcorder, flashlight, phone radar, probe, medkit</span><kbd>Each day</kbd><span>finish the missions, drive home, wrap the day at the TV</span><kbd>E</kbd><span>at HQ: TV tapes, garage, achievements, locker</span><kbd>T</kbd><span>grab probes and medkits from the truck bed</span><kbd>Q</kbd><span>graphics quality</span></div></div>
+<div id="lobby" class="overlay"><div class="lcard"><h1>STORM<em>LINE</em></h1><div class="sub" style="margin-bottom:6px">Co-op storm chasing for up to 8 friends</div>
+  <label for="lname">Your name</label><input id="lname" maxlength="16" placeholder="Chaser" autocomplete="off">
+  <label>Your job on the crew</label><div id="ljobs"></div>
+  <div class="lrow"><button id="lcreate">Start a crew</button><input id="lcode" maxlength="4" placeholder="CODE" autocomplete="off"><button id="ljoin" class="ghost">Join crew</button><button id="lsolo" class="ghost">Play solo</button></div>
+  <div id="lobbyerr"></div><div id="loadnote">Building the plains</div>
+  <div class="sub" style="font-size:13px;margin-top:20px;text-transform:none;letter-spacing:.04em">Anyone can still drive, ride, film or drop probes. Your job adds its own bonus. <a href="classic.html" style="color:var(--dim)">Classic top-down game</a></div></div></div>
+<div id="portrait" class="overlay"><h1 style="font-size:44px">↻</h1><div class="sub">Turn your phone sideways to play</div></div>
+<div id="paused" class="overlay"><div class="sub">Paused</div><button>Click to resume</button></div>
 <script>
-(function () {
-  function show(msg) {
-    var box = document.getElementById('loading'), t = document.getElementById('loadtxt');
-    if (!box || !t || box.classList.contains('hidden')) return;
-    t.textContent = 'Stormline could not start (' + msg + '). It needs WebGL: try Chrome, Edge or Firefox with hardware acceleration on.';
-  }
-  addEventListener('error', function (e) { show(e.message || 'script error'); });
-  addEventListener('unhandledrejection', function (e) { show((e.reason && e.reason.message) || String(e.reason)); });
-})();
+  addEventListener('error', e => { const el = document.getElementById('err'); if (el) el.textContent = 'Stormline could not start (' + (e.message || 'error') + '). It needs WebGL 2: try Chrome, Edge or Firefox with hardware acceleration on.'; });
+  addEventListener('unhandledrejection', e => { const el = document.getElementById('err'); if (el) el.textContent = 'Stormline could not start (' + (e.reason && e.reason.message || e.reason) + ').'; });
 </script>
-<script type="module" src="main.js"></script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<script src="fp/terrain.js"></script>
+<script type="module" src="fp/game.js"></script>
 </body>
 </html>

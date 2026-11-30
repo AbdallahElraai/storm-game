@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stormline Classic</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/" } }
+</script>
+<script src="shared/story.js"></script>
+<script src="shared/sim.js"></script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="aim"></canvas>
+<div id="dmgflash"></div>
+<div id="ui"></div>
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div id="mtitle"></div>
+    <div id="timer"></div>
+    <div id="dpbox"><span id="dp">0</span><small>data</small></div>
+  </div>
+  <div id="objectives"></div>
+  <div id="vanbox"></div>
+  <div id="crewbox"></div>
+  <div id="radio"></div>
+  <div id="rolebar"></div>
+  <div id="panel"></div>
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <canvas id="bigmap" class="hidden"></canvas>
+  <div id="centermsg"></div>
+  <div id="banner"></div>
+  <div id="quick"></div>
+</div>
+<div id="loading"><div class="logo">STORMLINE</div><div class="bar"><i id="loadbar"></i></div><div id="loadtxt">Loading the plains...</div></div>
+<script>
+(function () {
+  function show(msg) {
+    var box = document.getElementById('loading'), t = document.getElementById('loadtxt');
+    if (!box || !t || box.classList.contains('hidden')) return;
+    t.textContent = 'Stormline could not start (' + msg + '). It needs WebGL: try Chrome, Edge or Firefox with hardware acceleration on.';
+  }
+  addEventListener('error', function (e) { show(e.message || 'script error'); });
+  addEventListener('unhandledrejection', function (e) { show((e.reason && e.reason.message) || String(e.reason)); });
+})();
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
