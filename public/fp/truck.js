@@ -80,9 +80,9 @@ export function buildTruck(paintHex = 0xd8622a) {
 
   // ---- cab interior ----
   const interior = new THREE.Group(); body.add(interior); interior.visible = false;
-  const dash = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.9 });
-  const seatM = new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.95 });
-  const head = new THREE.MeshStandardMaterial({ color: 0x6b6d70, roughness: 0.95, side: THREE.DoubleSide });
+  const dash = new THREE.MeshStandardMaterial({ color: 0x2c2e32, roughness: 0.9, emissive: 0x0c0d0e });
+  const seatM = new THREE.MeshStandardMaterial({ color: 0x4a4f56, roughness: 0.95, emissive: 0x0e0f10 });
+  const head = new THREE.MeshStandardMaterial({ color: 0xa19d94, roughness: 0.95, side: THREE.DoubleSide, emissive: 0x1c1b19 });
   // dashboard
   const dashTop = rounded(1.86, 0.18, 0.5, 0.06, dash); dashTop.position.set(0, 0.72, 0.86); dashTop.rotation.x = -0.12; interior.add(dashTop);
   const dashLow = box(1.86, 0.36, 0.3, dash, 0, 0.5, 0.78); interior.add(dashLow);
@@ -126,7 +126,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   wsIn.castShadow = false; rwin.castShadow = false;
 
-  const eye = new THREE.Vector3(0.42, 1.12, -0.12); // driver's eyes, body coordinates (body is offset -0.2)
+  const eye = new THREE.Vector3(0.42, 1.06, 0.0); // driver's eyes, body coordinates (body is offset -0.2)
   return {
     root, body, shell, interior, wheels, steer, gauges: { canvas: gCanvas, tex: gTex }, radar: { canvas: rCanvas, tex: rTex, mesh: screen },
     eyeLocal: new THREE.Vector3(eye.x, eye.y - 0.2, eye.z), screenLocal: new THREE.Vector3(-0.075, 0.62, 0.663),

@@ -227,9 +227,9 @@ export class FPWorld {
     for (let i = 0; i < N; i++) { off[i * 4] = rr() * PATCH; off[i * 4 + 1] = rr() * PATCH; off[i * 4 + 2] = rr(); off[i * 4 + 3] = rr(); }
     ig.setAttribute('inst', new THREE.InstancedBufferAttribute(off, 4)); ig.instanceCount = N;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { ...this.common, heightTex: { value: this.heightTex }, patch: { value: PATCH } },
+      uniforms: { ...this.common, heightTex: { value: this.heightTex }, patchSize: { value: PATCH } },
       vertexShader: NOISE + FIELDS + `
-        uniform sampler2D heightTex; uniform float patch; uniform float time; uniform vec3 camPos; uniform vec3 tornado; uniform float tornadoStr;
+        uniform sampler2D heightTex; uniform float patchSize; uniform float time; uniform vec3 camPos; uniform vec3 tornado; uniform float tornadoStr;
         attribute vec4 inst; attribute float bh;
         varying float vH; varying vec3 vCol; varying float vDist; varying float vType;
         float decodeH(vec4 t){ return (t.r * 255.0 * 256.0 + t.g * 255.0) / 65535.0 * 100.0 - 50.0; }
@@ -241,7 +241,7 @@ export class FPWorld {
           float d1 = exp(-pow((ax - 8.0) / 2.2, 2.0)) * 0.6 * smoothstep(6.0, 12.0, az);
           float d2 = exp(-pow((az - 8.0) / 2.2, 2.0)) * 0.6 * smoothstep(6.0, 12.0, ax); return max(d1, d2); }
         void main(){
-          vec2 base = camPos.xz + mod(inst.xy - camPos.xz + patch * 0.5, patch) - patch * 0.5;
+          vec2 base = camPos.xz + mod(inst.xy - camPos.xz + patchSize * 0.5, patchSize) - patchSize * 0.5;
           base += (vec2(n2(base * 0.7), n2(base * 0.7 + 9.0)) - 0.5) * 0.8;
           vec2 loc; float ax; float ft = fieldType(base, loc, ax);
           float blocked = texture2D(heightTex, (floor((base + 1500.0) / 3000.0 * 1024.0) + 0.5) / 1024.0).b;
@@ -256,7 +256,7 @@ export class FPWorld {
           keep *= 1.0 - step(0.5, blocked);
           vType = ft;
           float dist = length(base - camPos.xz);
-          float fade = 1.0 - smoothstep(patch * 0.32, patch * 0.5, dist);
+          float fade = 1.0 - smoothstep(patchSize * 0.32, patchSize * 0.5, dist);
           float s = hgt * keep * fade * (0.75 + 0.5 * inst.w);
           vec3 p = position; p.y *= s; p.xz *= 1.0 + inst.z;
           float ca = cos(inst.w * 6.283), sa = sin(inst.w * 6.283); p.xz = mat2(ca, -sa, sa, ca) * p.xz;
@@ -464,9 +464,9 @@ export class FPWorld {
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     });
     this.funnels = [
-      { rBase: 34, rTop: 240, alpha: 0.55, spin: 0.55, cLow: [0.34, 0.29, 0.24], cHigh: [0.36, 0.38, 0.40], seed: 3.1, rough: 0.45 },
-      { rBase: 24, rTop: 175, alpha: 0.85, spin: 0.9, cLow: [0.30, 0.26, 0.22], cHigh: [0.42, 0.43, 0.45], seed: 7.7, rough: 0.3 },
-      { rBase: 16, rTop: 120, alpha: 0.9, spin: 1.3, cLow: [0.24, 0.22, 0.20], cHigh: [0.30, 0.31, 0.33], seed: 1.3, rough: 0.2 },
+      { rBase: 30, rTop: 170, alpha: 0.55, spin: 0.55, cLow: [0.34, 0.29, 0.24], cHigh: [0.36, 0.38, 0.40], seed: 3.1, rough: 0.45 },
+      { rBase: 21, rTop: 125, alpha: 0.85, spin: 0.9, cLow: [0.30, 0.26, 0.22], cHigh: [0.42, 0.43, 0.45], seed: 7.7, rough: 0.3 },
+      { rBase: 14, rTop: 90, alpha: 0.9, spin: 1.3, cLow: [0.24, 0.22, 0.20], cHigh: [0.30, 0.31, 0.33], seed: 1.3, rough: 0.2 },
     ].map((o, i) => { const m = new THREE.Mesh(cyl, shellMat(o)); m.frustumCulled = false; m.renderOrder = 5 - i; g.add(m); return m; });
     // dust and debris cloud at the base: soft camera-facing puffs
     const NP = 900; const pg = new THREE.BufferGeometry(); const pa = new Float32Array(NP * 4); const rr = T.rng(4);
@@ -528,7 +528,7 @@ export class FPWorld {
     const curtainMat = new THREE.ShaderMaterial({ uniforms: { ...this.common }, vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: NOISE + FOG + `uniform float time, flash; uniform vec3 camPos; varying vec2 vUv; varying vec3 vW; void main(){
         float n = fbm2(vec2(vUv.x * 40.0, vUv.y * 2.0 + time * 0.8)); float streak = n2(vec2(vUv.x * 300.0, vUv.y * 6.0 + time * 3.0));
-        float al = smoothstep(0.35, 0.8, n) * (0.55 + 0.45 * streak) * smoothstep(0.0, 0.15, vUv.x) * smoothstep(1.0, 0.85, vUv.x) * smoothstep(1.0, 0.7, vUv.y) * 0.5;
+        float al = smoothstep(0.35, 0.8, n) * (0.55 + 0.45 * streak) * smoothstep(0.0, 0.15, vUv.x) * smoothstep(1.0, 0.85, vUv.x) * smoothstep(1.0, 0.7, vUv.y) * 0.32;
         vec3 c = vec3(0.30, 0.33, 0.37) + flash * 0.5; c = applyFog(c, length(vW - camPos) * 0.6); gl_FragColor = vec4(c, al);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
