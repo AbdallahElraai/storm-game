@@ -61,7 +61,13 @@ export class HQ {
     const metalTex = tex(256, 256, (c, W, Hh) => { c.fillStyle = '#9aa1a6'; c.fillRect(0, 0, W, Hh); for (let x = 0; x < W; x += 32) { const gr = c.createLinearGradient(x, 0, x + 32, 0); gr.addColorStop(0, '#7d848a'); gr.addColorStop(0.3, '#b4bbc0'); gr.addColorStop(0.55, '#8d9499'); gr.addColorStop(1, '#6f767c'); c.fillStyle = gr; c.fillRect(x, 0, 32, Hh); } for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(90,60,30,${Math.random() * 0.12})`; c.fillRect(Math.random() * W, Math.random() * Hh, 3, 8 + Math.random() * 30); } }); metalTex.wrapS = metalTex.wrapT = THREE.RepeatWrapping;
     const concreteTex = tex(256, 256, (c, W, Hh) => { c.fillStyle = '#8f8c86'; c.fillRect(0, 0, W, Hh); for (let i = 0; i < 3000; i++) { const v = 120 + Math.random() * 40; c.fillStyle = `rgba(${v},${v - 3},${v - 8},0.25)`; c.fillRect(Math.random() * W, Math.random() * Hh, 2, 2); } c.strokeStyle = 'rgba(40,40,40,0.35)'; c.lineWidth = 2; c.strokeRect(0, 0, W, Hh); }); concreteTex.wrapS = concreteTex.wrapT = THREE.RepeatWrapping;
     const wallOut = new THREE.MeshStandardMaterial({ color: 0xffffff, map: metalTex, roughness: 0.55, metalness: 0.5 });
-    const wallIn = new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.9 });
+    const panelTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d');
+      x.fillStyle = '#8e8a7f'; x.fillRect(0, 0, 256, 256); x.fillStyle = '#5d6b63'; x.fillRect(0, 196, 256, 60); x.fillStyle = '#c9a43a'; x.fillRect(0, 190, 256, 6);
+      for (let i = 0; i < 2600; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.05})`; x.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+      x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, 0, 2, 256); x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(2, 0, 1, 256);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 1); return t; })();
+    const wallIn = new THREE.MeshStandardMaterial({ color: 0xffffff, map: panelTex, roughness: 0.92 });
+    wallIn.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vec4 wpq = modelMatrix * vec4(position, 1.0); vMapUv = vec2((wpq.x + wpq.z) / 2.4, (wpq.y + 1.873) / 3.4);'); };
     const floorM = new THREE.MeshStandardMaterial({ color: 0xffffff, map: concreteTex, roughness: 0.85 });
     const trim = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.6, metalness: 0.4 });
     const wood = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.8 });
@@ -103,8 +109,8 @@ export class HQ {
     add(g, B(1.8, 0.12, 2.2), trim, HX + 1.0, 2.6, 6.8); // awning
     // lights
     for (const [x, z] of [[-4, -10], [4, -10], [-4, -4], [4, -4], [-4, 4], [4, 4], [-4, 10], [4, 10]]) add(g, B(1.6, 0.06, 0.4), lampM, x, WH - 0.36, z, false);
-    const l1 = new THREE.PointLight(0xfff1dc, 60, 26, 1.4); l1.position.set(0, WH - 0.8, -7); g.add(l1);
-    const l2 = new THREE.PointLight(0xfff1dc, 45, 22, 1.4); l2.position.set(0, WH - 0.8, 7.5); g.add(l2);
+    const l1 = new THREE.PointLight(0xfff1dc, 38, 26, 1.4); l1.position.set(0, WH - 0.8, -7); g.add(l1);
+    const l2 = new THREE.PointLight(0xfff1dc, 30, 22, 1.4); l2.position.set(0, WH - 0.8, 7.5); g.add(l2);
     // ---- garage: workbench, tool chest, tyre rack, drums, supply shelf, upgrade terminal ----
     add(g, B(5, 0.08, 0.9), wood, -3.5, 0.95, -13.8); add(g, B(5, 0.9, 0.06), trim, -3.5, 0.5, -14.2); for (const x of [-5.8, -1.2]) add(g, B(0.08, 0.9, 0.8), trim, x, 0.5, -13.8);
     add(g, B(4.6, 1.5, 0.04), new THREE.MeshStandardMaterial({ color: 0x5a6068, roughness: 0.8 }), -3.5, 2.0, -14.25); // pegboard
@@ -183,7 +189,7 @@ export class HQ {
 // ---------- panels (DOM) ----------
 const css = `
 #slpanel{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(6,8,10,.55);backdrop-filter:blur(3px);z-index:20;font-family:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;color:#f3efe6}
-#slpanel.show{display:flex}#slpanel.side{justify-content:flex-end;background:linear-gradient(90deg,transparent 40%,rgba(6,8,10,.7))}
+#slpanel.show{display:flex}#slpanel.side{backdrop-filter:none;justify-content:flex-end;background:linear-gradient(90deg,transparent 40%,rgba(6,8,10,.7))}
 #slpanel .card{background:rgba(16,19,22,.94);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:18px 20px;width:min(560px,92vw);max-height:86vh;overflow:auto;box-sizing:border-box}
 #slpanel.side .card{margin-right:3vw;width:min(420px,92vw)}
 #slpanel h2{margin:0 0 4px;font-size:30px;letter-spacing:.04em}#slpanel .sub{color:rgba(243,239,230,.6);margin:0 0 14px;font-size:16px}

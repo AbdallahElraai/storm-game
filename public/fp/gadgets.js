@@ -56,7 +56,7 @@ export class Gadgets {
   constructor(world) {
     this.world = world; this.cam = world.camera; this.slot = 0; this.lightOn = false;
     this.inv = { probe: 0, medkit: 1 }; this.probes = []; this.events = []; this.heal = 0; this.useT = 0; this.sway = new THREE.Vector2();
-    const root = this.root = new THREE.Group(); this.cam.add(root);
+    const root = this.root = new THREE.Group(); this.cam.add(root); root.scale.setScalar(0.82);
     const M = (c, r = 0.6, e = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, ...e });
     this.skinM = M(0xe2b08a, 0.7); this.sleeveM = M(0x2e3236, 0.8);
     const dark = M(0x1c1d1f, 0.5, { metalness: 0.3 });
@@ -113,7 +113,7 @@ export class Gadgets {
     this.sway.x += (THREE.MathUtils.clamp(-s.mx * 0.0006, -0.03, 0.03) - this.sway.x) * Math.min(1, dt * 8);
     this.sway.y += (THREE.MathUtils.clamp(s.my * 0.0006, -0.03, 0.03) - this.sway.y) * Math.min(1, dt * 8);
     const b = s.walker.bob; this.raise = Math.min(1, (this.raise || 0) + dt * 4);
-    this.root.position.set(this.sway.x + Math.sin(b) * 0.008, this.sway.y - Math.abs(Math.cos(b)) * 0.01 - (1 - this.raise) * 0.2, 0);
+    this.root.position.set(0.035 + this.sway.x + Math.sin(b) * 0.008, this.sway.y - Math.abs(Math.cos(b)) * 0.01 - (1 - this.raise) * 0.2 - 0.02, 0);
     // flashlight
     this.light.intensity = this.lightOn && this.id === 'flashlight' && s.onFoot ? 55 : 0; this.flashLens.emissiveIntensity = this.light.intensity > 0 ? 2 : 0;
     // medkit heals over a second and a half

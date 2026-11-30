@@ -97,8 +97,8 @@ addEventListener('resize', () => world.resize());
 
 function enterTruck() {
   if (truck.isUpsideDown()) { toast('The truck is on its roof. Press R to flip it.'); return; }
-  mode = 'drive'; yaw = 0; pitch = -0.05; V.setInside(true);
-  V.body.add(chaser.root); chaser.root.position.set(0.42, 0.12, -0.36); chaser.root.rotation.set(0, 0, 0); chaser.setFirstPerson(true); chaser.arms.forEach(a => a.sh.visible = true);
+  mode = 'drive'; yaw = 0; pitch = -0.2; V.setInside(true);
+  V.body.add(chaser.root); chaser.root.position.set(0.42, 0.12, -0.36); chaser.root.rotation.set(0, 0, 0); chaser.setFirstPerson(true);
 }
 function exitTruck() {
   if (Math.abs(truck.speed) > 4) { toast('Slow down before you get out'); return; }
@@ -304,7 +304,7 @@ function frame(now) {
   // death and wrecks
   if (deadT > 0) { deadT -= dt; if (deadT <= 0) { $('fade').style.opacity = 0; } }
   else if (mode === 'walk' && walker.health <= 0) { deadT = 2.5; $('fade').style.opacity = 1; $('fadetext').textContent = 'You were badly hurt. The team got you back to HQ.'; progress.addCash(-200); setTimeout(() => { walker.health = 100; walker.carry = 0; walker.vel.set(0, 0, 0); walker.pos.set(T.HQ.x + 2, T.HQ.floor, T.HQ.z + 6); yaw = Math.PI / 2; }, 900); }
-  else if (truck.health <= 0) { deadT = 2.5; $('fade').style.opacity = 1; $('fadetext').textContent = 'The truck is wrecked. It was towed back to HQ.'; progress.addCash(-300); setTimeout(() => { parkInBay(); truck.health = 100; if (mode === 'drive') { yaw = 0; pitch = -0.05; } }, 900); }
+  else if (truck.health <= 0) { deadT = 2.5; $('fade').style.opacity = 1; $('fadetext').textContent = 'The truck is wrecked. It was towed back to HQ.'; progress.addCash(-300); setTimeout(() => { parkInBay(); truck.health = 100; if (mode === 'drive') { yaw = 0; pitch = -0.2; } }, 900); }
 
   // world
   const wind = tornado.windAt(cam.position, new THREE.Vector3());

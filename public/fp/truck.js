@@ -328,14 +328,14 @@ export function buildTruck(paintHex = 0xd8622a) {
   const gTex = new THREE.CanvasTexture(gCanvas); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = 4;
   const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 1.24, 0.47); gauges.lookAt(eyeW); gauges.userData.keep = true; interior.add(gauges);
   // steering wheel
-  const wheelG = new THREE.Group(); wheelG.position.set(0.42, 1.22, 0.1); wheelG.lookAt(eyeW); interior.add(wheelG);
+  const wheelG = new THREE.Group(); wheelG.position.set(0.42, 1.27, 0.12); wheelG.lookAt(eyeW); interior.add(wheelG);
   const steer = new THREE.Group(); wheelG.add(steer);
   steer.add(new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.022, 10, 44), new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.65, emissive: 0x060606 })));
   for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 - Math.PI / 2; const s = box(0.15, 0.035, 0.015, dashM); s.rotation.z = a; s.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, -0.01); steer.add(s); }
   steer.add(rounded(0.12, 0.09, 0.05, 0.03, dashM, 0, 0, -0.015));
   { const logo = box(0.05, 0.02, 0.005, lampA, 0, 0, 0.012); logo.material = new THREE.MeshBasicMaterial({ color: 0xe8a23a }); steer.add(logo); }
   steer.traverse(o => { if (o.isMesh) o.userData.keep = true; });
-  intStatic.add(rod(V3(0.42, 1.2, 0.13), V3(0.42, 1.06, 0.45), 0.04, dashM));
+  intStatic.add(rod(V3(0.42, 1.25, 0.15), V3(0.42, 1.08, 0.45), 0.04, dashM));
   // radar tablet on a gooseneck in the middle of the dash
   const rCanvas = document.createElement('canvas'); rCanvas.width = 512; rCanvas.height = 320;
   const rTex = new THREE.CanvasTexture(rCanvas); rTex.colorSpace = THREE.SRGBColorSpace; rTex.anisotropy = 4;

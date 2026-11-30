@@ -77,8 +77,8 @@ export class Chaser {
     const head = this.head = new THREE.Group(); head.position.y = 0.73; spine.add(head);
     head.add(sph(0.11, skin, 0, 0, 0, 0.92, 1.12, 1.0));
     head.add(sph(0.018, skin, 0, -0.01, 0.105, 1, 1, 1));                         // nose
-    for (const s of [1, -1]) { head.add(sph(0.014, mat(0x16120f, 0.3), s * 0.038, 0.025, 0.095)); head.add(bx(0.04, 0.008, 0.01, hairM, s * 0.038, 0.055, 0.1)); head.add(sph(0.025, skin, s * 0.1, 0.0, 0.0, 0.5, 1, 0.8)); }
-    head.add(bx(0.045, 0.008, 0.01, mat(0x8a4a3a, 0.6), 0, -0.055, 0.098));       // mouth
+    for (const s of [1, -1]) { head.add(sph(0.019, mat(0xf4f1ea, 0.35), s * 0.039, 0.024, 0.093, 1, 0.8, 0.6)); head.add(sph(0.011, mat(0x2b1f17, 0.25), s * 0.039, 0.024, 0.104, 1, 1, 0.5)); head.add(bx(0.04, 0.008, 0.01, hairM, s * 0.038, 0.055, 0.1)); head.add(sph(0.025, skin, s * 0.1, 0.0, 0.0, 0.5, 1, 0.8)); }
+    head.add(bx(0.045, 0.008, 0.01, mat(0x8a4a3a, 0.6), 0, -0.055, 0.101));       // mouth
     const hair = O.hair[L.hair];
     if (hair === 'Short') { head.add(sph(0.116, hairM, 0, 0.035, -0.01, 0.95, 0.85, 1.02)); }
     if (hair === 'Buzz') { head.add(sph(0.113, hairM, 0, 0.03, -0.005, 0.94, 0.8, 1.0)); }
