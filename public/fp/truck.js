@@ -108,7 +108,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   interior.add(rodBetween(new THREE.Vector3(0.42, 0.7, 0.42), new THREE.Vector3(0.42, 0.55, 0.75), 0.035, plastic));
   // pillars, roof liner, door cards, seats, mirror
   [0.92, -0.92].forEach(x => { interior.add(rodBetween(new THREE.Vector3(x, 0.72, 1.24), new THREE.Vector3(x * 0.98, 1.52, 0.80), 0.05, paint)); interior.add(rodBetween(new THREE.Vector3(x, 0.72, -0.4), new THREE.Vector3(x * 0.98, 1.52, -0.4), 0.06, head)); });
-  const liner = box(1.82, 0.04, 1.2, head, 0, 1.52, 0.2); interior.add(liner);
+  
   interior.add(rodBetween(new THREE.Vector3(-0.9, 1.5, 0.80), new THREE.Vector3(0.9, 1.5, 0.80), 0.045, paint));
   interior.add(box(1.86, 0.05, 0.06, paint, 0, 0.74, 1.12));
   [0.95, -0.95].forEach(x => { interior.add(box(0.06, 0.48, 1.3, dash, x, 0.5, 0.42)); interior.add(box(0.07, 0.05, 1.3, paint, x, 0.76, 0.42)); interior.add(box(0.04, 0.05, 0.25, trim, x * 0.97, 0.63, 0.55)); });

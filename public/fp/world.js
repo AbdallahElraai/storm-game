@@ -118,6 +118,8 @@ export class FPWorld {
             vec3 dark = vec3(0.16, 0.18, 0.21) * (0.85 + 0.3 * n2);
             vec3 lit = vec3(0.52, 0.54, 0.56);
             vec3 cloud = mix(lit, dark, smoothstep(0.25, 0.9, dens)) * (1.0 - bumps * 0.25);
+            // banded striations circling the mesocyclone
+            cloud *= 1.0 + 0.16 * sin(r * 0.021 + n * 5.0) * smoothstep(3500.0, 900.0, r);
             // the wall cloud over the tornado is lower and darker
             cloud = mix(cloud, vec3(0.11, 0.12, 0.14), smoothstep(700.0, 150.0, r) * 0.7);
             float fade = smoothstep(0.0, 0.10, h);
@@ -168,7 +170,7 @@ export class FPWorld {
         else if (ft < 4.5) c = mix(vec3(0.46, 0.44, 0.20), vec3(0.56, 0.52, 0.25), big);
         else if (ft < 5.5) c = mix(vec3(0.20, 0.34, 0.10), vec3(0.30, 0.42, 0.14), big);
         else if (ft < 6.5) c = vec3(0.42, 0.38, 0.32);
-        else c = vec3(0.12);
+        else c = vec3(0.2);
         c *= 0.86 + 0.28 * mid;
         vec4 det = texture2D(map, vMapUv);
         diffuseColor.rgb *= pow(c, vec3(2.2)) * mix(1.0, det.r, 0.8);
@@ -197,7 +199,7 @@ export class FPWorld {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.82, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const strip = (fn, len) => { // fn(t) -> [x, z, dirx, dirz]
       const pts = [], uvs = [], idx = []; const n = Math.ceil(len / 2);
-      for (let i = 0; i <= n; i++) { const t = i / n; const [x, z, dx, dz] = fn(t * len - len / 2); const nx = -dz, nz = dx; for (const s of [-1, 1]) { const px = x + nx * s * 4.2, pz = z + nz * s * 4.2; pts.push(px, T.height(px, pz) + 0.03, pz); uvs.push(s < 0 ? 0 : 1, (t * len) / 24); } if (i < n) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+      for (let i = 0; i <= n; i++) { const t = i / n; const [x, z, dx, dz] = fn(t * len - len / 2); const nx = -dz, nz = dx; for (const s of [-1, 1]) { const px = x + nx * s * 4.2, pz = z + nz * s * 4.2; pts.push(px, T.height(px, pz) + 0.03, pz); uvs.push(s < 0 ? 0 : 1, (t * len) / 24); } if (i < n) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals();
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; this.scene.add(m); return m;
     };
@@ -487,7 +489,7 @@ export class FPWorld {
         }`,
       fragmentShader: NOISE + FOG + `uniform float flash; uniform vec3 camPos; varying float vA; varying float vS; varying vec3 vW;
         void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0; float n = n2(gl_PointCoord * 5.0 + vS * 40.0);
-          float a = (1.0 - smoothstep(0.35, 1.0, d + (n - 0.5) * 0.5)) * vA * 0.5;
+          float a = (1.0 - smoothstep(0.35, 1.0, d + (n - 0.5) * 0.5)) * vA * 0.62;
           vec3 c = mix(vec3(0.33, 0.27, 0.21), vec3(0.46, 0.42, 0.37), vS) * (0.8 + 0.3 * n) + flash * 0.3;
           c = applyFog(c, length(vW - camPos) * 0.85);
           gl_FragColor = vec4(c, a);
