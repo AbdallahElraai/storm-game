@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stormline Preview</title>
+<style>
+  :root { --ink: #f3efe6; --dim: rgba(243,239,230,0.62); --accent: #e8a23a; --danger: #e5483a; --panel: rgba(12,14,16,0.55); }
+  html, body { margin: 0; height: 100%; background: #0d0f11; color: var(--ink); font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; overflow: hidden; user-select: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .fx { position: fixed; inset: 0; pointer-events: none; }
+  #vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%); transition: box-shadow .4s; }
+  body.danger #vignette { box-shadow: inset 0 0 160px rgba(160,20,10,0.45); }
+  #grain { opacity: .07; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); animation: g .25s steps(3) infinite; }
+  @keyframes g { 0% { transform: translate(0,0) } 33% { transform: translate(-6px,4px) } 66% { transform: translate(5px,-3px) } }
+  #hud { position: fixed; left: 16px; bottom: 16px; display: flex; gap: 10px; align-items: flex-end; pointer-events: none; transition: opacity .2s; }
+  .chip { background: var(--panel); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 12px; min-width: 84px; }
+  .chip b { display: block; font-size: 24px; letter-spacing: .02em; font-weight: 600; }
+  .chip span { font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .12em; }
+  #hpwrap { width: 120px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  #hp { height: 100%; width: 100%; background: linear-gradient(90deg, #d8622a, #e8c23a); }
+  #fps { position: fixed; right: 12px; top: 10px; font: 12px ui-monospace, monospace; color: var(--dim); }
+  #prompt { position: fixed; left: 50%; top: 62%; transform: translateX(-50%); font-size: 20px; letter-spacing: .1em; text-shadow: 0 1px 4px #000; pointer-events: none; }
+  #toast { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); background: var(--panel); padding: 8px 16px; border-radius: 8px; font-size: 18px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,0.7); pointer-events: none; }
+  #cam { opacity: 0; transition: opacity .1s; }
+  #cam .frame { position: absolute; inset: 7% 9%; border: 2px solid rgba(255,255,255,0.7); }
+  #cam .frame::before, #cam .frame::after { content: ""; position: absolute; left: 50%; top: 50%; width: 40px; height: 2px; background: rgba(255,255,255,0.7); transform: translate(-50%,-50%); }
+  #cam .frame::after { width: 2px; height: 40px; }
+  #cam .tl { position: absolute; left: 11%; top: 9%; font: 600 20px ui-monospace, monospace; }
+  #cam .tr { position: absolute; right: 11%; top: 9%; font: 600 20px ui-monospace, monospace; }
+  #recdot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--danger); margin-right: 8px; vertical-align: middle; }
+  #cam .bl { position: absolute; left: 11%; bottom: 9%; font: 14px ui-monospace, monospace; color: var(--dim); }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; background: radial-gradient(ellipse at 50% 40%, rgba(30,34,38,0.6), rgba(5,6,8,0.92)); text-align: center; padding: 16px; box-sizing: border-box; }
+  h1 { font-size: clamp(48px, 9vw, 96px); margin: 0; letter-spacing: .06em; font-weight: 700; }
+  h1 em { color: var(--accent); font-style: normal; }
+  .sub { color: var(--dim); font-size: 18px; letter-spacing: .14em; text-transform: uppercase; margin: 4px 0 28px; }
+  #barwrap { width: min(320px, 80vw); height: 4px; background: rgba(255,255,255,0.12); border-radius: 2px; overflow: hidden; }
+  #bar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  button { font: 600 22px inherit; font-family: inherit; letter-spacing: .12em; text-transform: uppercase; color: #111; background: var(--accent); border: 0; padding: 12px 36px; border-radius: 8px; cursor: pointer; }
+  .keys { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin-top: 26px; font-size: 16px; text-align: left; color: var(--dim); }
+  .keys kbd { color: var(--ink); font-family: inherit; font-weight: 600; }
+  #help { position: fixed; right: 12px; bottom: 16px; background: var(--panel); border-radius: 10px; padding: 10px 14px; font-size: 14px; color: var(--dim); line-height: 1.5; pointer-events: none; }
+  #help.hide { display: none; }
+  #help kbd { color: var(--ink); font-family: inherit; font-weight: 600; }
+  #paused { display: none; cursor: pointer; }
+  #err { color: #ffb4a8; max-width: 520px; margin-top: 16px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette" class="fx"></div>
+<div id="grain" class="fx"></div>
+<div id="cross"></div>
+<div id="cam" class="fx"><div class="frame"></div><div class="tl"><span id="recdot"></span>REC</div><div class="tr">FOOTAGE <span id="ftg">0</span></div><div class="bl">Hold right mouse to aim · left click to record</div></div>
+<div id="hud">
+  <div class="chip"><span>Speed</span><b id="spd">0 mph</b></div>
+  <div class="chip"><span>Tornado</span><b id="dst">-</b></div>
+  <div class="chip"><span>Wind</span><b id="wnd">0 mph</b></div>
+  <div class="chip"><span>Truck</span><div id="hpwrap"><div id="hp"></div></div></div>
+</div>
+<div id="help">
+  <kbd>WASD</kbd> drive or walk · <kbd>Mouse</kbd> look · <kbd>Space</kbd> handbrake / jump<br>
+  <kbd>E</kbd> get in or out · <kbd>M</kbd> lean to radar · <kbd>Right mouse</kbd> camcorder<br>
+  <kbd>R</kbd> reset truck · <kbd>N</kbd> new storm · <kbd>Q</kbd> graphics · <kbd>H</kbd> hide help
+</div>
+<div id="fps"></div>
+<div id="prompt"></div>
+<div id="toast"></div>
+<div id="loading" class="overlay"><h1>STORM<em>LINE</em></h1><div class="sub">Building the plains</div><div id="barwrap"><div id="bar"></div></div><div id="err"></div></div>
+<div id="intro" class="overlay" style="display:none"><h1>STORM<em>LINE</em></h1><div class="sub">First-person preview</div><button id="start">Start chasing</button>
+  <div class="keys"><kbd>W A S D</kbd><span>drive the truck, or walk</span><kbd>Mouse</kbd><span>look around</span><kbd>E</kbd><span>get in or out</span><kbd>Right mouse</kbd><span>camcorder, left click records</span><kbd>M</kbd><span>lean in to the dash radar</span><kbd>Q</kbd><span>graphics quality</span></div></div>
+<div id="paused" class="overlay"><div class="sub">Paused</div><button>Click to resume</button></div>
+<script>
+  addEventListener('error', e => { const el = document.getElementById('err'); if (el) el.textContent = 'The preview could not start (' + (e.message || 'error') + '). It needs WebGL 2: try Chrome, Edge or Firefox with hardware acceleration on.'; });
+  addEventListener('unhandledrejection', e => { const el = document.getElementById('err'); if (el) el.textContent = 'The preview could not start (' + (e.reason && e.reason.message || e.reason) + ').'; });
+</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+<script src="fp/terrain.js"></script>
+<script type="module" src="fp/preview.js"></script>
+</body>
+</html>
