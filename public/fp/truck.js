@@ -126,7 +126,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   wsIn.castShadow = false; rwin.castShadow = false;
 
-  const eye = new THREE.Vector3(0.42, 1.06, 0.0); // driver's eyes, body coordinates (body is offset -0.2)
+  const eye = new THREE.Vector3(0.42, 1.17, -0.02); // driver's eyes, body coordinates (body is offset -0.2)
   return {
     root, body, shell, interior, wheels, steer, gauges: { canvas: gCanvas, tex: gTex }, radar: { canvas: rCanvas, tex: rTex, mesh: screen },
     eyeLocal: new THREE.Vector3(eye.x, eye.y - 0.2, eye.z), screenLocal: new THREE.Vector3(-0.075, 0.62, 0.663),
