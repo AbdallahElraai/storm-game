@@ -1,6 +1,6 @@
 // Stormline storm debris: loose objects the tornado's wind really pushes. When the core catches one it is lifted,
 // carried round the funnel for a few seconds, then thrown out. Anything flying fast enough hurts what it hits.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 const T = globalThis.StormTerrain;
 const G = 9.81, AIR = 1.2;
 const _w = new THREE.Vector3(), _a = new THREE.Vector3(), _q = new THREE.Quaternion(), _v = new THREE.Vector3();

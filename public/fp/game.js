@@ -1,6 +1,6 @@
 // Stormline: first-person co-op storm chasing. Start at HQ, take the truck out with your crew, film the storm,
 // drop probes, come home, watch the day's clips on the TV and get paid. Solo or online with up to 8 friends.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 import { FPWorld } from './world.js';
 import { Tornado, Truck, Walker } from './physics.js';
 import { drawGauges, drawRadar } from './truck.js';
@@ -61,13 +61,14 @@ const recorder = new Recorder(canvas);
 const stock = { probe: 0, medkit: 0 };   // what is in the truck bed right now
 const touch = TOUCH ? new Touch() : null;
 
-// seats: 0 driver, 1 front passenger, 2 and 3 standing in the bed
+// seats: 0 driver, 1 front passenger, 2 to 7 standing in the bed
 const SEATS = [
   { name: 'driver', body: new THREE.Vector3(0.42, 0.12, -0.36), eye: new THREE.Vector3(0.42, 1.70, -0.30), cab: true, pose: 'sit' },
   { name: 'passenger', body: new THREE.Vector3(-0.42, 0.12, -0.36), eye: new THREE.Vector3(-0.42, 1.70, -0.30), cab: true, pose: 'sit' },
-  { name: 'bed', body: new THREE.Vector3(0.42, 0.92, -1.55), eye: new THREE.Vector3(0.42, 2.55, -1.5), cab: false, pose: 'idle' },
-  { name: 'bed', body: new THREE.Vector3(-0.42, 0.92, -1.95), eye: new THREE.Vector3(-0.42, 2.55, -1.9), cab: false, pose: 'idle' },
 ];
+// six more standing in the bed, three rows of two, so the whole crew of 8 fits
+for (const z of [-1.25, -1.8, -2.35]) for (const x of [0.42, -0.42]) SEATS.push({ name: 'bed', body: new THREE.Vector3(x, 0.92, z), eye: new THREE.Vector3(x, 2.55, z + 0.05), cab: false, pose: 'idle' });
+const seatName = (i) => i === 0 ? 'driving' : i === 1 ? 'passenger' : 'in the bed';
 const bodyToRoot = (v) => v.clone().applyMatrix4(V.body.matrix); V.body.updateMatrix();
 SEATS.forEach(s => { s.eyeRoot = bodyToRoot(s.eye); });
 
@@ -188,7 +189,7 @@ function mountSeat(i) {
   seat = i; const S = SEATS[i];
   yaw = 0; pitch = S.cab ? -0.2 : -0.1; V.setInside(S.cab); leanOn = false;
   V.body.add(chaser.root); chaser.root.position.copy(S.body); chaser.root.rotation.set(0, 0, 0); chaser.setFirstPerson(true);
-  toast(['Driving', 'Front passenger seat', 'Riding in the bed. Hold on.', 'Riding in the bed. Hold on.'][i]);
+  toast(i === 0 ? 'Driving' : i === 1 ? 'Front passenger seat' : 'Riding in the bed. Hold on.');
 }
 function unmountSeat() {
   if (seat < 0) return;
@@ -222,8 +223,9 @@ function interact() {
   if (walker.pos.distanceTo(truck.pos) < 4.5) {
     // the side of the truck you stand on picks the seat: left door drives, right door rides shotgun, the back is the bed
     const loc = walker.pos.clone().sub(truck.pos).applyQuaternion(truck.quat.clone().invert());
-    const order = loc.z < -1.8 ? [2, 3, 0, 1] : loc.x > 0 ? [0, 1, 2, 3] : [1, 0, 2, 3];
-    wantSeat(job === 'driver' && !net?.seats[0] ? [0, 1, 2, 3] : order);
+    const bed = [2, 3, 4, 5, 6, 7];
+    const order = loc.z < -1.8 ? [...bed, 0, 1] : loc.x > 0 ? [0, 1, ...bed] : [1, 0, ...bed];
+    wantSeat(job === 'driver' && !net?.seats[0] ? [0, 1, ...bed] : order);
   } else toast('Get closer to the truck');
 }
 function takeGear() {
@@ -398,7 +400,7 @@ function drawCrew() {
   const rows = [[net.you, progress.name, job, walker.health, true], ...[...remotes.values()].map(r => [r.id, r.p.name, r.p.job, r.cur ? r.cur.h : 100, false])];
   el.innerHTML = `<small>Crew ${net.code}${net.isHost ? ' · you host' : ''}</small>` + rows.map(([id, n, j, h, me]) => {
     const si = net.seats.indexOf(id);
-    return `<div><b>${esc(n)}${me ? ' (you)' : ''}</b><span>${(JOBS[j] || JOBS.camera).name}${si >= 0 ? ' · ' + ['driving', 'passenger', 'in the bed', 'in the bed'][si] : ''}</span><i style="width:${Math.max(0, h | 0)}%"></i></div>`;
+    return `<div><b>${esc(n)}${me ? ' (you)' : ''}</b><span>${(JOBS[j] || JOBS.camera).name}${si >= 0 ? ' · ' + seatName(si) : ''}</span><i style="width:${Math.max(0, h | 0)}%"></i></div>`;
   }).join('');
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -708,7 +710,7 @@ else $('introsub').textContent = 'Solo · you start at the HQ garage';
 $('intro').style.display = 'flex';
 drawCrew();
 requestAnimationFrame(frame);
-window.SL = { rec: setRec, endDay: callEndDay, world, truck, tornado, walker, debris, gadgets, hq, progress, chaser, net, remotes, look(y, p) { yaw = y; pitch = p; }, enter: () => wantSeat([0, 1, 2, 3]), exit: leaveTruck, sit: (i) => wantSeat([i]), spot: openSpot, get mode() { return inTruck() ? 'drive' : 'walk'; }, get seat() { return seat; } };
+window.SL = { rec: setRec, endDay: callEndDay, world, truck, tornado, walker, debris, gadgets, hq, progress, chaser, net, remotes, look(y, p) { yaw = y; pitch = p; }, enter: () => wantSeat([0, 1, 2, 3, 4, 5, 6, 7]), exit: leaveTruck, sit: (i) => wantSeat([i]), spot: openSpot, get mode() { return inTruck() ? 'drive' : 'walk'; }, get seat() { return seat; } };
 
 // ---------- lobby ----------
 function lobby(err) {

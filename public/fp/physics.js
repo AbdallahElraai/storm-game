@@ -1,5 +1,5 @@
 // Stormline first-person physics: the tornado's wind field, a raycast-suspension truck and a walker.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 const T = globalThis.StormTerrain;
 const G = 9.81, AIR = 1.2;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix3();

@@ -7,7 +7,7 @@ const crypto = require('crypto');
 
 const MAX = 8;
 const JOBS = ['driver', 'navigator', 'radar', 'spotter', 'camera', 'probe', 'mechanic'];
-const SEATS = 4; // driver, passenger, two in the bed
+const SEATS = 8; // driver, passenger, six in the bed
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 module.exports = function crewRooms(SAVE_DIR) {

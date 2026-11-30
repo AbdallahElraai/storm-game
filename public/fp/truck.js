@@ -1,7 +1,7 @@
 // Stormline chase truck v2, built in code: sculpted body panels, a full chase rig, gear in the bed and a cab interior.
 // Root axes: +z forward, +y up, +x left (driver sits at +x). Root origin is the physics centre of mass.
 // Everything below is modelled in a "body" frame whose y is height above the ground (body.y = -1.07 in root).
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 
 const GROUND = -1.07;                     // ground under the truck at rest, in root coordinates

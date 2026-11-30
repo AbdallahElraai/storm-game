@@ -1,5 +1,5 @@
 // Stormline first-person preview: start at HQ, drive the chase truck, step out with your gadgets, film the storm.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 import { FPWorld } from './world.js';
 import { Tornado, Truck, Walker } from './physics.js';
 import { drawGauges, drawRadar } from './truck.js';

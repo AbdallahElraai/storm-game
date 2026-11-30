@@ -11,7 +11,7 @@ export const JOBS = {
 
 export class Net {
   constructor() {
-    this.ws = null; this.you = null; this.code = null; this.saveCode = null; this.host = null; this.seats = [null, null, null, null];
+    this.ws = null; this.you = null; this.code = null; this.saveCode = null; this.host = null; this.seats = new Array(8).fill(null);
     this.players = new Map(); this.handlers = {}; this.open = false; this.hello = null; this.retry = 0; this.closedByUs = false;
     let t = localStorage.getItem('sl_token'); if (!t) { t = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('sl_token', t); }
     this.token = t;

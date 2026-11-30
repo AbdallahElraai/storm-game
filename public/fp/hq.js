@@ -1,7 +1,7 @@
 // Stormline HQ: the team's base by the road. A garage bay for the truck (upgrades, repairs, restock), a lobby with a TV
 // that plays your tapes, a trophy board for achievements and a locker where you change your chaser's look.
 // Progress (cash, upgrades, achievements, look) is saved in this browser.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 import { LOOK_OPTIONS, DEFAULT_LOOK } from './character.js';
 import { Tapes } from './gadgets.js';
 const T = globalThis.StormTerrain;

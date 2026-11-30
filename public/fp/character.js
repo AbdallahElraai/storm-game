@@ -1,6 +1,6 @@
 // Stormline chaser: a procedural person with a body, clothes and a look you choose in the HQ locker.
 // Feet at y = 0, facing +z. Pivots at the hips, knees, shoulders and elbows for walking, sitting and flailing.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 
 export const LOOK_OPTIONS = {
   build: ['Slim', 'Regular', 'Broad'],

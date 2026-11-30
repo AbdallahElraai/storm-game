@@ -7,7 +7,7 @@
 <title>Stormline</title>
 <style>
   :root { --ink: #f3efe6; --dim: rgba(243,239,230,0.62); --accent: #e8a23a; --danger: #e5483a; --panel: rgba(12,14,16,0.55); }
-  html, body { margin: 0; height: 100%; background: #0d0f11; color: var(--ink); font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; overflow: hidden; user-select: none; }
+  html, body { margin: 0; height: 100%; background: #0d0f11; color: var(--ink); font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   .fx { position: fixed; inset: 0; pointer-events: none; }
   #vignette { background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%); transition: box-shadow .4s; }
@@ -106,20 +106,28 @@
   #portrait { display: none; z-index: 40; }
   body.touch.portrait #portrait { display: flex; }
   body.touch #help, body.touch .keys, body.touch #cross { display: none; }
-  body.touch #hud { left: auto; right: 50%; transform: translateX(50%); bottom: auto; top: 8px; gap: 6px; }
-  body.touch .chip { min-width: 0; padding: 4px 8px; } body.touch .chip b { font-size: 17px; } body.touch .chip span { font-size: 10px; }
-  body.touch #hpwrap, body.touch .hpw { width: 70px; }
-  body.touch #mission { font-size: 13px; min-width: 0; max-width: 34vw; padding: 6px 10px; top: 8px; left: max(8px, env(safe-area-inset-left)); }
-  body.touch #mission div span { font-size: 11px; }
-  body.touch #cashchip { top: 8px; font-size: 18px; right: max(8px, env(safe-area-inset-right)); }
+  body.touch #hud { left: 50%; right: auto; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); top: auto; gap: 5px; }
+  body.touch .chip { min-width: 0; padding: 3px 7px; border-radius: 8px; } body.touch .chip b { font-size: 15px; } body.touch .chip span { font-size: 9px; letter-spacing: .08em; }
+  body.touch #hpwrap, body.touch .hpw { width: 56px; height: 5px; margin-top: 3px; }
+  body.touch #mission { font-size: 12px; min-width: 0; width: min(200px, 26vw); padding: 5px 8px 6px; top: max(6px, env(safe-area-inset-top)); left: max(6px, env(safe-area-inset-left)); }
+  body.touch #mission small { font-size: 10px; margin-bottom: 2px; } body.touch #mission div { padding: 1px 0; } body.touch #mission div span { font-size: 10px; margin-left: 15px; } body.touch #mission em { font-size: 11px; margin-top: 3px; padding-top: 3px; }
+  body.touch #cashchip { top: max(6px, env(safe-area-inset-top)); font-size: 16px; padding: 4px 10px; right: max(6px, env(safe-area-inset-right)); }
+  body.touch #ttop { top: 44px; right: max(6px, env(safe-area-inset-right)); }
   body.touch #fps { display: none; }
-  body.touch #crew { top: 104px; min-width: 0; font-size: 13px; }
-  body.touch #nav { top: 64px; }
-  body.touch #slots { bottom: 166px; right: max(14px, env(safe-area-inset-right)); left: auto; transform: none; z-index: 6; flex-direction: column; }
-  body.touch .slot { width: 64px; padding: 4px; font-size: 11px; } body.touch .slot i { display: none; } body.touch .slot b { margin-top: 0; }
-  body.touch #prompt { top: 54%; font-size: 17px; }
-  body.touch #toast { font-size: 15px; top: 26%; max-width: 70vw; text-align: center; }
-  body.touch #ach { top: auto; bottom: 170px; right: auto; left: 12px; }
+  body.touch #crew { top: 96px; right: max(6px, env(safe-area-inset-right)); min-width: 0; max-width: 150px; font-size: 12px; padding: 4px 8px; }
+  body.touch #crew div span { display: none; } body.touch #crew small { font-size: 9px; }
+  body.touch #slots { top: max(6px, env(safe-area-inset-top)); bottom: auto; left: 50%; transform: translateX(-50%); z-index: 6; gap: 4px; }
+  body.touch .slot { width: 54px; padding: 3px 2px; font-size: 10px; letter-spacing: 0; border-radius: 6px; } body.touch .slot i { display: none; } body.touch .slot b { margin-top: 0; font-size: 10px; line-height: 1.1; } body.touch .slot span { font-size: 10px; min-height: 0; }
+  body.touch #nav { top: 62px; } body.touch #navarrow { border-left-width: 10px; border-right-width: 10px; border-bottom-width: 20px; } body.touch #navtext { font-size: 13px; }
+  body.touch #prompt { top: 58%; font-size: 15px; max-width: 46vw; text-align: center; }
+  body.touch #toast { font-size: 14px; top: 64px; max-width: 46vw; text-align: center; }
+  body.touch #ach { top: 64px; bottom: auto; right: auto; left: max(6px, env(safe-area-inset-left)); max-width: 230px; padding: 6px 10px; } body.touch #ach b { font-size: 15px; } body.touch #ach span { font-size: 12px; } body.touch #ach .medal { width: 24px; height: 24px; }
+  body.touch #tstick { width: 116px; height: 116px; bottom: max(14px, env(safe-area-inset-bottom)); } body.touch #tknob { width: 50px; height: 50px; margin: -25px; }
+  body.touch #tbtns { grid-template-columns: repeat(3, 56px); gap: 7px; bottom: max(10px, env(safe-area-inset-bottom)); }
+  body.touch #touch button { width: 56px; height: 56px; font-size: 13px; }
+  #lobby input, #lobby textarea { -webkit-user-select: text; user-select: text; }
+  #lobby .lrow { position: sticky; bottom: 0; background: linear-gradient(transparent, #0a0b0d 30%); padding: 18px 0 10px; margin-top: 10px; }
+  @media (max-height: 520px) { #lobby h1 { font-size: 40px; } #lobby .sub { margin-bottom: 4px !important; font-size: 13px; } #lobby label { margin: 8px 0 4px; } .job { padding: 6px 9px; } .job b { font-size: 16px; } .job span { font-size: 12px; } #lobby input { font-size: 17px; padding: 7px 10px; } #lobby button { font-size: 16px; padding: 9px 18px; } }
   body.touch #slpanel .card { max-height: 92vh; overflow-y: auto; }
   body.touch h1 { font-size: clamp(36px, 8vw, 72px); }
   @media (max-height: 500px) { .overlay .sub { margin-bottom: 12px; } }

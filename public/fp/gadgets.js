@@ -1,6 +1,6 @@
 // Stormline gadgets: what you carry on foot (camcorder, flashlight, phone radar, turtle probes, medkit),
 // the probes you leave in the storm's path, and the tapes you record (kept in this browser).
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 const T = globalThis.StormTerrain;
 
 export const SLOTS = [

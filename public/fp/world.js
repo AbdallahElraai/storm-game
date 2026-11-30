@@ -1,5 +1,5 @@
 // Stormline first-person renderer: sky and storm, tornado, plains, grass, farms, roads, rain and lightning.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.js';
 import { buildTruck } from './truck.js';
 const T = globalThis.StormTerrain;
 
