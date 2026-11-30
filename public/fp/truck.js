@@ -120,7 +120,7 @@ export function buildTruck(paintHex = 0xd8622a) {
   [0.42, -0.42].forEach(x => { interior.add(rounded(0.55, 0.14, 0.55, 0.05, seatM).translateX(x).translateY(0.28).translateZ(-0.05)); const back = rounded(0.52, 0.7, 0.14, 0.06, seatM); back.position.set(x, 0.66, -0.3); back.rotation.x = -0.15; interior.add(back); const hr = rounded(0.28, 0.18, 0.1, 0.04, seatM); hr.position.set(x, 1.1, -0.35); interior.add(hr); });
   const mirror = rounded(0.26, 0.08, 0.03, 0.02, plastic); mirror.position.set(0, 1.3, 0.78); interior.add(mirror);
   const mirFace = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.065), new THREE.MeshStandardMaterial({ color: 0x8ea2b3, metalness: 1, roughness: 0.08 })); mirFace.position.set(0, 1.3, 0.763); mirFace.rotation.y = Math.PI; interior.add(mirFace);
-  interior.add(rodBetween(new THREE.Vector3(0, 1.38, 0.8), new THREE.Vector3(0, 1.32, 0.79), 0.012, plastic));
+  interior.add(rodBetween(new THREE.Vector3(0, 1.5, 0.8), new THREE.Vector3(0, 1.32, 0.79), 0.012, plastic));
   // a hanging air freshener and a clipboard on the dash
   const fresh = box(0.05, 0.08, 0.005, new THREE.MeshStandardMaterial({ color: 0x3aa35b, roughness: 0.8 }), 0, 1.16, 0.78); interior.add(fresh);
   const clip = box(0.22, 0.01, 0.3, new THREE.MeshStandardMaterial({ color: 0xd9d4c4, roughness: 0.9 }), -0.55, 0.82, 0.88); clip.rotation.x = -0.12; interior.add(clip);
