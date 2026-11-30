@@ -198,3 +198,4 @@ function frame(now) {
 $('loading').style.display = 'none';
 $('intro').style.display = 'flex';
 requestAnimationFrame(frame);
+window.SL = { world, truck, tornado, walker, look(y, p) { yaw = y; pitch = p; } };

@@ -37,7 +37,7 @@ float fieldType(vec2 w, out vec2 local, out float axis){
 `;
 const FOG = /* glsl */`
 uniform vec3 uFogColor; uniform float uFogDensity;
-vec3 applyFog(vec3 c, float dist){ float f = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist); return mix(c, uFogColor, clamp(f, 0.0, 1.0)); }
+vec3 applyFog(vec3 c, float dist){ c = pow(max(c, vec3(0.0)), vec3(2.2)); float f = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist); return mix(c, uFogColor, clamp(f, 0.0, 1.0)); }
 `;
 
 function canvasTex(w, h, draw, repeat) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; } return t; }
@@ -51,7 +51,7 @@ export class FPWorld {
     this.camera = new THREE.PerspectiveCamera(75, 1, 0.05, 6000);
     this.scene.add(this.camera);
     this.clock = 0; this.flash = 0; this.nextBolt = 5;
-    this.fogColor = new THREE.Color(0.55, 0.57, 0.58); this.fogDensity = 0.00105;
+    this.fogColor = new THREE.Color().setRGB(0.60, 0.62, 0.62, THREE.SRGBColorSpace); this.fogDensity = 0.0007;
     this.scene.fog = new THREE.FogExp2(this.fogColor, this.fogDensity);
     this.sunDir = new THREE.Vector3(-0.35, 0.42, -0.84).normalize();
     this.common = { time: { value: 0 }, uFogColor: { value: this.fogColor }, uFogDensity: { value: this.fogDensity }, sunDir: { value: this.sunDir }, flash: { value: 0 }, tornado: { value: new THREE.Vector3() }, tornadoStr: { value: 1 }, camPos: { value: new THREE.Vector3() }, roadZ2: { value: T.ROAD_Z2 } };
@@ -128,7 +128,7 @@ export class FPWorld {
             col = mix(horizon * 0.85, vec3(0.32, 0.31, 0.26), smoothstep(0.0, -0.2, h));
           }
           col += vec3(0.75, 0.8, 1.0) * flash * 0.9;
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(pow(max(col, vec3(0.0)), vec3(2.2)), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -171,7 +171,7 @@ export class FPWorld {
         else c = vec3(0.12);
         c *= 0.86 + 0.28 * mid;
         vec4 det = texture2D(map, vMapUv);
-        diffuseColor.rgb *= c * mix(1.0, det.r, 0.8);
+        diffuseColor.rgb *= pow(c, vec3(2.2)) * mix(1.0, det.r, 0.8);
       `);
     };
     const m = this.terrain = new THREE.Mesh(g, mat); m.receiveShadow = true; this.scene.add(m);
@@ -299,7 +299,7 @@ export class FPWorld {
       for (let i = 0; i < blobs; i++) { const g = new THREE.IcosahedronGeometry(kind === 0 ? 1.9 + rr() * 0.9 : 1.6 + rr() * 0.6, 2); const a = rr() * 6.28; const d = i === 0 ? 0 : 1.4 + rr() * 0.8; g.translate(Math.cos(a) * d, (kind === 0 ? 5.6 : 6.8) + (rr() - 0.3) * 1.8 + (kind === 1 ? i * 0.6 : 0), Math.sin(a) * d); parts.push(g); }
       const merged = mergeGeoms(parts);
       const p = merged.attributes.position; const col = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const n = T.vnoise(x * 1.3 + kind * 9, z * 1.3 + y); const s = 0.45 + n * 0.25; p.setXYZ(i, x * (0.92 + n * 0.16), y + (n - 0.5) * 0.5, z * (0.92 + n * 0.16)); const g2 = kind === 0 ? [0.16, 0.30, 0.09] : [0.12, 0.24, 0.10]; col[i * 3] = g2[0] * (0.7 + s); col[i * 3 + 1] = g2[1] * (0.7 + s); col[i * 3 + 2] = g2[2] * (0.7 + s); }
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const n = T.vnoise(x * 1.3 + kind * 9, z * 1.3 + y); const s = 0.45 + n * 0.25; p.setXYZ(i, x * (0.92 + n * 0.16), y + (n - 0.5) * 0.5, z * (0.92 + n * 0.16)); const g2 = kind === 0 ? [0.16, 0.30, 0.09] : [0.12, 0.24, 0.10]; col[i * 3] = Math.pow(g2[0] * (0.9 + s), 2.2); col[i * 3 + 1] = Math.pow(g2[1] * (0.9 + s), 2.2); col[i * 3 + 2] = Math.pow(g2[2] * (0.9 + s), 2.2); }
       merged.setAttribute('color', new THREE.BufferAttribute(col, 3)); merged.computeVertexNormals();
       return merged;
     };
@@ -451,7 +451,7 @@ export class FPWorld {
           float n = fbm3(q); float streak = fbm3(vec3(cos(a) * 6.0, sin(a) * 6.0, vY * 3.0 + seed));
           vec3 V = normalize(camPos - vW);
           float facing = abs(dot(normalize(vec3(vN.x, 0.0, vN.z)), normalize(vec3(V.x, 0.0, V.z))));
-          float dens = smoothstep(0.32, 0.72, n * 0.75 + streak * 0.45);
+          float dens = 0.45 + 0.55 * smoothstep(0.3, 0.7, n * 0.75 + streak * 0.45);
           float aOut = alpha * dens * mix(0.25, 1.0, pow(facing, 0.8));
           aOut *= smoothstep(0.0, 0.04, vY) * (1.0 - smoothstep(0.82, 1.0, vY));
           float lit = 0.55 + 0.6 * max(dot(normalize(vec3(vN.x, 0.3, vN.z)), sunDir), 0.0);
@@ -487,7 +487,7 @@ export class FPWorld {
         }`,
       fragmentShader: NOISE + FOG + `uniform float flash; uniform vec3 camPos; varying float vA; varying float vS; varying vec3 vW;
         void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0; float n = n2(gl_PointCoord * 5.0 + vS * 40.0);
-          float a = (1.0 - smoothstep(0.35, 1.0, d + (n - 0.5) * 0.5)) * vA * 0.32;
+          float a = (1.0 - smoothstep(0.35, 1.0, d + (n - 0.5) * 0.5)) * vA * 0.5;
           vec3 c = mix(vec3(0.33, 0.27, 0.21), vec3(0.46, 0.42, 0.37), vS) * (0.8 + 0.3 * n) + flash * 0.3;
           c = applyFog(c, length(vW - camPos) * 0.85);
           gl_FragColor = vec4(c, a);
@@ -546,7 +546,7 @@ export class FPWorld {
         if (gl_VertexID % 2 == 1) { w.y += 0.9; w.xz -= wind * 0.045; }
         vA = step(fract(float(gl_VertexID / 2) * 0.618), amount);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-      fragmentShader: `uniform float flash; varying float vA; void main(){ if (vA < 0.5) discard; gl_FragColor = vec4(vec3(0.62, 0.66, 0.72) + flash * 0.4, 0.28);
+      fragmentShader: `uniform float flash; varying float vA; void main(){ if (vA < 0.5) discard; gl_FragColor = vec4(pow(vec3(0.62, 0.66, 0.72) + flash * 0.4, vec3(2.2)), 0.28);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`, transparent: true, depthWrite: false });
