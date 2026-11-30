@@ -11,7 +11,7 @@ const world = new FPWorld(canvas, localStorage.getItem('sl_quality') || 'high');
 await world.build(p => { $('bar').style.width = Math.round(p * 100) + '%'; });
 
 const tornado = new Tornado(7);
-tornado.pos.set(230, 0, 150); tornado.vel.set(-4.5, 0, -2); tornado.vmax = 80; tornado.vnow = 70;
+tornado.pos.set(420, 0, 700); tornado.vel.set(-5, 0, -3); tornado.vmax = 80; tornado.vnow = 70;
 const truck = new Truck();
 const walker = new Walker();
 const V = world.truck; // visual truck

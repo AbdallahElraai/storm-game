@@ -464,9 +464,9 @@ export class FPWorld {
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     });
     this.funnels = [
-      { rBase: 30, rTop: 170, alpha: 0.55, spin: 0.55, cLow: [0.34, 0.29, 0.24], cHigh: [0.36, 0.38, 0.40], seed: 3.1, rough: 0.45 },
-      { rBase: 21, rTop: 125, alpha: 0.85, spin: 0.9, cLow: [0.30, 0.26, 0.22], cHigh: [0.42, 0.43, 0.45], seed: 7.7, rough: 0.3 },
-      { rBase: 14, rTop: 90, alpha: 0.9, spin: 1.3, cLow: [0.24, 0.22, 0.20], cHigh: [0.30, 0.31, 0.33], seed: 1.3, rough: 0.2 },
+      { rBase: 30, rTop: 170, alpha: 0.55, spin: 0.55, cLow: [0.52, 0.45, 0.37], cHigh: [0.60, 0.61, 0.63], seed: 3.1, rough: 0.45 },
+      { rBase: 21, rTop: 125, alpha: 0.85, spin: 0.9, cLow: [0.48, 0.42, 0.36], cHigh: [0.70, 0.70, 0.71], seed: 7.7, rough: 0.3 },
+      { rBase: 14, rTop: 90, alpha: 0.9, spin: 1.3, cLow: [0.40, 0.36, 0.32], cHigh: [0.58, 0.58, 0.60], seed: 1.3, rough: 0.2 },
     ].map((o, i) => { const m = new THREE.Mesh(cyl, shellMat(o)); m.frustumCulled = false; m.renderOrder = 5 - i; g.add(m); return m; });
     // dust and debris cloud at the base: soft camera-facing puffs
     const NP = 900; const pg = new THREE.BufferGeometry(); const pa = new Float32Array(NP * 4); const rr = T.rng(4);
@@ -477,13 +477,13 @@ export class FPWorld {
       vertexShader: `uniform float time, scale; uniform vec3 tornado; attribute vec4 seed; varying float vA; varying float vS; varying vec3 vW;
         void main(){
           float life = fract(seed.y + time * (0.03 + seed.z * 0.03));
-          float r = mix(30.0, 190.0, pow(seed.z, 0.7)) * (0.7 + 0.6 * life);
+          float r = mix(14.0, 95.0, pow(seed.z, 0.8)) * (0.7 + 0.6 * life);
           float ang = seed.x + time * (2.6 / (0.25 + r / 40.0)) ;
-          float h = pow(life, 1.6) * mix(30.0, 260.0, seed.w) * (r < 70.0 ? 1.6 : 0.6);
+          float h = pow(life, 1.6) * mix(15.0, 130.0, seed.w) * (r < 45.0 ? 1.7 : 0.6);
           vec3 w = tornado + vec3(cos(ang) * r, h, sin(ang) * r);
           vW = w; vA = (1.0 - life) * smoothstep(0.0, 0.08, life); vS = seed.w;
           vec4 mv = viewMatrix * vec4(w, 1.0); gl_Position = projectionMatrix * mv;
-          gl_PointSize = min(scale * (22.0 + 36.0 * seed.w) / -mv.z, 900.0);
+          gl_PointSize = min(scale * (14.0 + 22.0 * seed.w) / -mv.z, 700.0);
         }`,
       fragmentShader: NOISE + FOG + `uniform float flash; uniform vec3 camPos; varying float vA; varying float vS; varying vec3 vW;
         void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0; float n = n2(gl_PointCoord * 5.0 + vS * 40.0);
@@ -502,7 +502,7 @@ export class FPWorld {
     const deb = this.debris = new THREE.InstancedMesh(dg, new THREE.MeshStandardMaterial({ color: 0x3b332b, roughness: 0.9 }), ND);
     deb.frustumCulled = false; deb.castShadow = false; this.scene.add(deb);
     const cols = [0x3b332b, 0x6b5a45, 0x8d8f92, 0x2f3b24, 0x7a2a1c]; const cc = new THREE.Color();
-    this.debrisSeed = []; for (let i = 0; i < ND; i++) { const s = { a: rr() * 6.28, r: 15 + Math.pow(rr(), 1.5) * 160, h: rr(), sx: 0.2 + rr() * 2.4, sy: 0.05 + rr() * 0.3, sz: 0.2 + rr() * 1.2, spin: rr() * 6 }; this.debrisSeed.push(s); cc.setHex(cols[i % cols.length]); deb.setColorAt(i, cc); }
+    this.debrisSeed = []; for (let i = 0; i < ND; i++) { const s = { a: rr() * 6.28, r: 12 + Math.pow(rr(), 1.5) * 100, h: rr(), sx: 0.2 + rr() * 2.4, sy: 0.05 + rr() * 0.3, sz: 0.2 + rr() * 1.2, spin: rr() * 6 }; this.debrisSeed.push(s); cc.setHex(cols[i % cols.length]); deb.setColorAt(i, cc); }
     // ground skirt: a wide flat swirl of dust hugging the ground
     const skirtMat = new THREE.ShaderMaterial({ uniforms: { ...this.common }, vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: NOISE + FOG + `uniform float time; uniform vec3 camPos; varying vec2 vUv; varying vec3 vW; void main(){ vec2 p = vUv - 0.5; float r = length(p) * 2.0; float a = atan(p.y, p.x) + time * 0.6 / (r + 0.2);
@@ -511,7 +511,7 @@ export class FPWorld {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         }`, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const skirt = this.skirt = new THREE.Mesh(new THREE.CircleGeometry(220, 48), skirtMat); skirt.rotation.x = -Math.PI / 2; skirt.renderOrder = 7; skirt.frustumCulled = false; g.add(skirt);
+    const skirt = this.skirt = new THREE.Mesh(new THREE.CircleGeometry(130, 48), skirtMat); skirt.rotation.x = -Math.PI / 2; skirt.renderOrder = 7; skirt.frustumCulled = false; g.add(skirt);
     // lowered wall cloud right above the funnel
     const wallMat = new THREE.ShaderMaterial({ uniforms: { ...this.common }, vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: NOISE + FOG + `uniform float time, flash; uniform vec3 camPos; varying vec2 vUv; varying vec3 vW; void main(){ vec2 p = vUv - 0.5; float r = length(p) * 2.0; float a = atan(p.y, p.x) + time * 0.12 / (r + 0.15);
