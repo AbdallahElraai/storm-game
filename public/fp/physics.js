@@ -124,7 +124,7 @@ export class Truck {
       let Fy = -vlat * (this.mass / 4) / dt * 0.35;
       let Fx = 0;
       if (!w.front) { // rear wheel drive
-        const thr = this.anchored ? 0 : this.input.thr; Fx += thr * Math.min(7200 * this.power, 125000 * this.power / Math.max(Math.abs(vlong), 1)) / 2 * Math.sign(thr);
+        const thr = this.anchored ? 0 : this.input.thr; Fx += thr * Math.min(7200 * this.power, 125000 * this.power / Math.max(Math.abs(vlong), 1)) / 2;
       }
       if (this.input.brake > 0) Fx += -Math.sign(vlong) * Math.min(Math.abs(vlong) * this.mass / 4 / dt * 0.5, 7000) * this.input.brake;
       if (this.input.hand > 0 && !w.front) { Fx += -Math.sign(vlong) * Math.min(Math.abs(vlong) * this.mass / 4 / dt * 0.5, 5000); }
