@@ -384,7 +384,7 @@ export class FPWorld {
     add(eg);
   }
   makeSign(lines, bg, fg, w, h) {
-    const tex = canvasTex(512, Math.round(512 * h / w), (c, W, H) => { c.fillStyle = fg; c.fillRect(0, 0, W, H); c.strokeStyle = bg; c.lineWidth = 8; c.strokeRect(10, 10, W - 20, H - 20); c.fillStyle = bg; c.textAlign = 'center'; c.textBaseline = 'middle'; const fs = Math.min(H / (lines.length + 0.6), 80); c.font = `bold ${fs}px "Arial Narrow", Arial, sans-serif`; lines.forEach((l, i) => c.fillText(l, W / 2, H / 2 + (i - (lines.length - 1) / 2) * fs * 1.1)); });
+    const tex = canvasTex(512, Math.round(512 * h / w), (c, W, H) => { c.fillStyle = fg; c.fillRect(0, 0, W, H); c.strokeStyle = bg; c.lineWidth = 8; c.strokeRect(10, 10, W - 20, H - 20); c.fillStyle = bg; c.textAlign = 'center'; c.textBaseline = 'middle'; const fs = Math.min(H / (lines.length + 0.6), 80); let f2 = fs; const fit = () => { c.font = `bold ${f2}px "Arial Narrow", Arial, sans-serif`; return Math.max(...lines.map(l => c.measureText(l).width)); }; while (fit() > W * 0.86 && f2 > 10) f2 -= 2; lines.forEach((l, i) => c.fillText(l, W / 2, H / 2 + (i - (lines.length - 1) / 2) * f2 * 1.15)); });
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
   }
 
