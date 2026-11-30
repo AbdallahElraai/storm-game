@@ -290,7 +290,6 @@ export function buildTruck(paintHex = 0xd8622a) {
   // dashboard: one sculpted profile across the cab, a brow over the gauges, vents, glove box, radio
   const dS = new THREE.Shape(); dS.moveTo(0.98, 0.7); dS.lineTo(1.04, 1.21); dS.lineTo(0.66, 1.27); dS.quadraticCurveTo(0.5, 1.29, 0.46, 1.2); dS.lineTo(0.42, 0.98); dS.lineTo(0.55, 0.7); dS.lineTo(0.98, 0.7);
   intStatic.add(profile(dS, 1.72, dashM, 0.02));
-  { const brow = rounded(0.6, 0.06, 0.2, 0.03, dashM, 0.42, 1.37, 0.61); brow.rotation.x = -0.25; intStatic.add(brow); }
   for (const x of [0.78, 0.12, -0.12, -0.78]) { intStatic.add(rounded(0.15, 0.07, 0.03, 0.02, trimIn, x, 1.17, 0.47)); for (let k = 0; k < 3; k++) intStatic.add(box(0.13, 0.008, 0.01, black, x, 1.15 + k * 0.02, 0.455)); }
   intStatic.add(rounded(0.5, 0.18, 0.04, 0.03, trimIn, -0.48, 1.03, 0.47));               // glove box
   intStatic.add(rounded(0.3, 0.2, 0.04, 0.02, trimIn, 0, 1.0, 0.45));                     // centre stack
@@ -323,28 +322,56 @@ export function buildTruck(paintHex = 0xd8622a) {
 
   // driver's eye (body frame); the gauges, wheel and radar all face it
   const eyeB = V3(0.42, 1.70, -0.30), eyeW = V3(0.42, 1.70 + GROUND, -0.30); // lookAt works in world space (root sits at the origin while building)
-  // gauge cluster
+  // gauge cluster: a curved cowl over two lit dials, recessed into the dash
   const gCanvas = document.createElement('canvas'); gCanvas.width = 512; gCanvas.height = 192;
-  const gTex = new THREE.CanvasTexture(gCanvas); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = 4;
-  const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.16), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 1.23, 0.47); gauges.lookAt(eyeW); gauges.userData.keep = true; interior.add(gauges);
-  // steering wheel
-  const wheelG = new THREE.Group(); wheelG.position.set(0.42, 1.27, 0.12); wheelG.lookAt(eyeW); interior.add(wheelG);
+  const gTex = new THREE.CanvasTexture(gCanvas); gTex.colorSpace = THREE.SRGBColorSpace; gTex.anisotropy = 8;
+  const softM = new THREE.MeshStandardMaterial({ color: 0x232528, roughness: 0.95, side: THREE.DoubleSide });
+  { const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.2, 40, 1, true, -1.05, 2.1).rotateX(Math.PI / 2), softM); cowl.position.set(0.42, 1.17, 0.56); intStatic.add(cowl);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.012, 8, 40, 2.1), trimIn); lip.rotation.z = Math.PI / 2 - 1.05; lip.position.set(0.42, 1.17, 0.46); intStatic.add(lip);
+    const back = new THREE.Mesh(new THREE.CircleGeometry(0.27, 40, Math.PI / 2 - 1.05, 2.1), softM); back.position.set(0.42, 1.17, 0.655); back.rotation.y = Math.PI; intStatic.add(back); }
+  const gauges = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.165), new THREE.MeshBasicMaterial({ map: gTex, toneMapped: false })); gauges.position.set(0.42, 1.285, 0.56); gauges.lookAt(eyeW); gauges.userData.keep = true; interior.add(gauges);
+  { const glow = new THREE.PointLight(0xffb070, 0.25, 0.6, 2); glow.position.set(0.42, 1.3, 0.45); interior.add(glow); }
+  // steering wheel: leather rim with stitching, three brushed spokes, padded hub, column with stalks
+  const leather = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 32; const x = c.getContext('2d'); x.fillStyle = '#2b2b2d'; x.fillRect(0, 0, 256, 32);
+    for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.06})`; x.fillRect(Math.random() * 256, Math.random() * 32, 2, 1); }
+    x.strokeStyle = '#7a6c5c'; x.lineWidth = 1.5; x.setLineDash([4, 3]); for (const y of [4, 28]) { x.beginPath(); x.moveTo(0, y); x.lineTo(256, y); x.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 1); return t; })();
+  const wheelRimM = new THREE.MeshStandardMaterial({ color: 0xffffff, map: leather, roughness: 0.62, emissive: 0x0a0a0a });
+  const spokeM = new THREE.MeshStandardMaterial({ color: 0x8c9096, metalness: 0.85, roughness: 0.35 });
+  const wheelG = new THREE.Group(); wheelG.position.set(0.42, 1.29, 0.12); wheelG.lookAt(eyeW); interior.add(wheelG);
   const steer = new THREE.Group(); wheelG.add(steer);
-  steer.add(new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.022, 10, 44), new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.65, emissive: 0x060606 })));
-  for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3 - Math.PI / 2; const s = box(0.15, 0.035, 0.015, dashM); s.rotation.z = a; s.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, -0.01); steer.add(s); }
-  steer.add(rounded(0.12, 0.09, 0.05, 0.03, dashM, 0, 0, -0.015));
-  { const logo = box(0.05, 0.02, 0.005, lampA, 0, 0, 0.012); logo.material = new THREE.MeshBasicMaterial({ color: 0xe8a23a }); steer.add(logo); }
+  steer.add(new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.026, 14, 64), wheelRimM));
+  for (const a of [Math.PI * 0.18, Math.PI * 0.82]) { const g = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.03, 10, 10, 0.32), wheelRimM); g.rotation.z = a - 0.16; steer.add(g); } // thumb grips
+  for (const a of [0, Math.PI, -Math.PI / 2]) { const sp = box(0.14, 0.04, 0.018, spokeM); sp.rotation.z = a; sp.position.set(Math.cos(a) * 0.105, Math.sin(a) * 0.105, -0.012); steer.add(sp); }
+  steer.add(rounded(0.13, 0.1, 0.045, 0.035, softM, 0, -0.005, -0.008));
+  { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.004, 6, 28), spokeM); ring.position.z = 0.016; steer.add(ring);
+    const logo = new THREE.Mesh(new THREE.CircleGeometry(0.04, 28), new THREE.MeshBasicMaterial({ map: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#1b1c1e'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#e8a23a'; x.font = '900 34px Arial Black, Impact'; x.textAlign = 'center'; x.fillText('S', 32, 45); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }));
+    logo.position.z = 0.016; steer.add(logo); }
   steer.traverse(o => { if (o.isMesh) o.userData.keep = true; });
-  intStatic.add(rod(V3(0.42, 1.25, 0.15), V3(0.42, 1.08, 0.45), 0.04, dashM));
-  // radar tablet on a gooseneck in the middle of the dash
+  { const col = new THREE.Group(); col.position.copy(wheelG.position); col.quaternion.copy(wheelG.quaternion); interior.add(col);
+    const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 0.3, 16).rotateX(Math.PI / 2), softM); shroud.position.z = -0.17; col.add(shroud);
+    for (const sd of [1, -1]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.13, 8).rotateZ(Math.PI / 2), trimIn); st.position.set(sd * 0.1, 0.02, -0.07); st.rotation.y = sd * 0.25; col.add(st); const tip = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), trimIn); tip.position.set(sd * 0.165, 0.02, -0.055); col.add(tip); }
+    col.traverse(o => { if (o.isMesh) o.userData.keep = true; }); }
+  // radar tablet in a rugged case on a ball-joint mount
   const rCanvas = document.createElement('canvas'); rCanvas.width = 512; rCanvas.height = 320;
-  const rTex = new THREE.CanvasTexture(rCanvas); rTex.colorSpace = THREE.SRGBColorSpace; rTex.anisotropy = 4;
-  const tabPos = V3(0.02, 1.42, 0.56);
+  const rTex = new THREE.CanvasTexture(rCanvas); rTex.colorSpace = THREE.SRGBColorSpace; rTex.anisotropy = 8;
+  const tabPos = V3(0.02, 1.43, 0.55);
+  const caseM = new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.7 });
+  const bumperM = new THREE.MeshStandardMaterial({ color: 0xe0782a, roughness: 0.55 });
   const tab = new THREE.Group(); tab.position.copy(tabPos); tab.lookAt(eyeW); interior.add(tab);
-  tab.add(rounded(0.4, 0.27, 0.025, 0.02, black, 0, 0, -0.015));
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.37, 0.235), new THREE.MeshBasicMaterial({ map: rTex, toneMapped: false })); screen.position.z = 0.001; tab.add(screen);
+  tab.add(rounded(0.4, 0.27, 0.03, 0.025, caseM, 0, 0, -0.017));
+  for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) tab.add(rounded(0.06, 0.06, 0.04, 0.02, bumperM, x * 0.185, y * 0.12, -0.015));
+  { const bezel = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.25), new THREE.MeshBasicMaterial({ color: 0x050607 })); bezel.position.z = 0.0005; tab.add(bezel); }
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.225), new THREE.MeshBasicMaterial({ map: rTex, toneMapped: false })); screen.position.z = 0.0015; tab.add(screen);
+  const ballM = new THREE.MeshStandardMaterial({ color: 0x2b2d31, roughness: 0.45, metalness: 0.4 });
+  { const cradle = rounded(0.09, 0.09, 0.02, 0.02, ballM, 0, 0, -0.045); tab.add(cradle); const b = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 10), ballM); b.position.z = -0.07; tab.add(b); }
   tab.traverse(o => { if (o.isMesh) o.userData.keep = true; });
-  intStatic.add(rod(V3(0.02, 1.26, 0.64), V3(0.02, 1.36, 0.6), 0.012, black)); intStatic.add(rod(V3(0.02, 1.36, 0.6), tabPos.clone().add(V3(0, -0.02, 0.03)), 0.012, black));
+  { const backBall = new THREE.Vector3(0, 0, -0.07).applyQuaternion(tab.quaternion).add(tabPos);
+    const base = V3(0.02, 1.285, 0.69);
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.012, 20), ballM); plate.position.copy(base); intStatic.add(plate);
+    const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 10), ballM); b1.position.copy(base).add(V3(0, 0.03, 0)); intStatic.add(b1);
+    intStatic.add(rod(b1.position, backBall, 0.017, ballM)); intStatic.add(rod(b1.position.clone().add(V3(0.012, 0, 0)), backBall.clone().add(V3(0.012, 0, 0)), 0.006, chrome));
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 8).rotateZ(Math.PI / 2), bumperM); knob.position.copy(b1.position).lerp(backBall, 0.5).add(V3(0.03, 0, 0)); intStatic.add(knob); }
   // faint inner glass, so the storm glares a little off the windscreen
   const glassIn = new THREE.MeshStandardMaterial({ color: 0xa8bccc, transparent: true, opacity: 0.07, roughness: 0.04, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide });
   { const ws = mesh(new THREE.PlaneGeometry(1.66, 0.96), glassIn, 0, 1.56, 0.71); ws.rotation.x = -0.81; ws.castShadow = false; ws.userData.keep = true; interior.add(ws); }
@@ -377,7 +404,8 @@ export function drawGauges(g, speedMs, rpm, fuel) {
   c.fillStyle = '#0b0c0e'; c.fillRect(0, 0, W, H);
   const dial = (cx, val, max, label, red) => {
     const r = 78; c.strokeStyle = '#2a2d33'; c.lineWidth = 3; c.beginPath(); c.arc(cx, 100, r + 6, 0, Math.PI * 2); c.stroke();
-    c.fillStyle = '#121418'; c.beginPath(); c.arc(cx, 100, r + 4, 0, Math.PI * 2); c.fill();
+    { const gr = c.createRadialGradient(cx, 100, 10, cx, 100, r + 4); gr.addColorStop(0, '#1a1d22'); gr.addColorStop(1, '#0e1013'); c.fillStyle = gr; c.beginPath(); c.arc(cx, 100, r + 4, 0, Math.PI * 2); c.fill(); }
+    c.strokeStyle = 'rgba(255,150,60,0.55)'; c.lineWidth = 3; c.beginPath(); c.arc(cx, 100, r + 1, Math.PI * 0.75, Math.PI * 2.25); c.stroke();
     for (let i = 0; i <= 10; i++) { const a = Math.PI * 0.75 + i / 10 * Math.PI * 1.5; c.strokeStyle = red && i >= 8 ? '#e05238' : '#e9e6dc'; c.lineWidth = i % 2 ? 2 : 4; c.beginPath(); c.moveTo(cx + Math.cos(a) * (r - 4), 100 + Math.sin(a) * (r - 4)); c.lineTo(cx + Math.cos(a) * (r - (i % 2 ? 12 : 18)), 100 + Math.sin(a) * (r - (i % 2 ? 12 : 18))); c.stroke(); }
     c.fillStyle = '#e9e6dc'; c.font = 'bold 15px sans-serif'; c.textAlign = 'center';
     for (let i = 0; i <= 10; i += 2) { const a = Math.PI * 0.75 + i / 10 * Math.PI * 1.5; c.fillText(String(Math.round(max / 10 * i / (max > 100 ? 1 : 1))), cx + Math.cos(a) * (r - 32), 105 + Math.sin(a) * (r - 32)); }

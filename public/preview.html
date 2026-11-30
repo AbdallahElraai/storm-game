@@ -57,6 +57,11 @@
   #ach b { display: block; font-size: 20px; } #ach span { font-size: 14px; color: var(--dim); }
   #hurt { background: radial-gradient(ellipse at center, transparent 45%, rgba(170,10,0,0.75) 100%); opacity: 0; }
   #fade { background: #050608; opacity: 0; transition: opacity .8s; display: flex; align-items: center; justify-content: center; font-size: 26px; letter-spacing: .06em; }
+  #mission { position: fixed; left: 16px; top: 14px; background: var(--panel); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 14px 10px; min-width: 260px; max-width: 360px; pointer-events: none; transition: opacity .2s; font-size: 16px; }
+  #mission small { display: block; color: var(--accent); font-size: 13px; letter-spacing: .16em; text-transform: uppercase; margin-bottom: 4px; }
+  #mission div { padding: 3px 0; line-height: 1.2; } #mission div i { font-style: normal; color: var(--accent); margin-right: 7px; }
+  #mission div span { display: block; color: var(--dim); font-size: 14px; margin-left: 18px; } #mission div.done { color: #9be07a; } #mission div.done span { color: #9be07a; }
+  #mission em { display: block; font-style: normal; margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); color: #9be07a; font-size: 15px; }
   #paused { display: none; cursor: pointer; }
   #err { color: #ffb4a8; max-width: 520px; margin-top: 16px; }
 </style>
@@ -66,7 +71,7 @@
 <div id="vignette" class="fx"></div>
 <div id="grain" class="fx"></div>
 <div id="cross"></div>
-<div id="cam" class="fx"><div class="frame"></div><div class="tl"><span id="recdot"></span>REC</div><div class="tr">FOOTAGE <span id="ftg">0</span></div><div class="bl">Hold right mouse to aim · left click to record</div></div>
+<div id="cam" class="fx"><div class="frame"></div><div class="tl"><span id="recdot"></span><span id="rectime">STBY</span></div><div class="tr">FOOTAGE <span id="ftg">0</span></div><div class="bl">VIDEO · left click starts and stops recording · clips play on the HQ TV at the end of the day</div></div>
 <div id="hud">
   <div class="chip"><span>Speed</span><b id="spd">0 mph</b></div>
   <div class="chip"><span>Tornado</span><b id="dst">-</b></div>
@@ -82,14 +87,15 @@
 <div id="fps"></div>
 <div id="cashchip"><span id="cash">$0</span></div>
 <div id="slots"></div>
-<div id="ach"><div class="medal"></div><div><small>Achievement</small><b id="achname"></b><span id="achdesc"></span></div></div>
+<div id="mission"></div>
+<div id="ach"><div class="medal"></div><div><small id="achkind">Achievement</small><b id="achname"></b><span id="achdesc"></span></div></div>
 <div id="hurt" class="fx"></div>
 <div id="fade" class="fx"><span id="fadetext"></span></div>
 <div id="prompt"></div>
 <div id="toast"></div>
 <div id="loading" class="overlay"><h1>STORM<em>LINE</em></h1><div class="sub">Building the plains</div><div id="barwrap"><div id="bar"></div></div><div id="err"></div></div>
 <div id="intro" class="overlay" style="display:none"><h1>STORM<em>LINE</em></h1><div class="sub">You start at the HQ garage</div><button id="start">Start chasing</button>
-  <div class="keys"><kbd>W A S D</kbd><span>drive the truck, or walk</span><kbd>Mouse</kbd><span>look around</span><kbd>E</kbd><span>get in or out</span><kbd>Right mouse</kbd><span>camcorder, left click records</span><kbd>1 - 5</kbd><span>camcorder, flashlight, phone radar, probe, medkit</span><kbd>E</kbd><span>at HQ: TV tapes, garage, achievements, locker</span><kbd>T</kbd><span>grab probes and medkits from the truck bed</span><kbd>Q</kbd><span>graphics quality</span></div></div>
+  <div class="keys"><kbd>W A S D</kbd><span>drive the truck, or walk</span><kbd>Mouse</kbd><span>look around</span><kbd>E</kbd><span>get in or out</span><kbd>Right mouse</kbd><span>camcorder, left click records</span><kbd>1 - 5</kbd><span>camcorder, flashlight, phone radar, probe, medkit</span><kbd>Each day</kbd><span>finish the missions, drive home, wrap the day at the TV</span><kbd>E</kbd><span>at HQ: TV tapes, garage, achievements, locker</span><kbd>T</kbd><span>grab probes and medkits from the truck bed</span><kbd>Q</kbd><span>graphics quality</span></div></div>
 <div id="paused" class="overlay"><div class="sub">Paused</div><button>Click to resume</button></div>
 <script>
   addEventListener('error', e => { const el = document.getElementById('err'); if (el) el.textContent = 'The preview could not start (' + (e.message || 'error') + '). It needs WebGL 2: try Chrome, Edge or Firefox with hardware acceleration on.'; });

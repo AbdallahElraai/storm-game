@@ -192,7 +192,7 @@ export class Truck {
 
 // ---------------- person on foot ----------------
 export class Walker {
-  constructor() { this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.onGround = true; this.health = 100; this.carry = 0; this.cooldown = 0; this.flying = false; this.hurtT = 0; this.input = { x: 0, z: 0, sprint: false, jump: false }; this.yaw = 0; this.bob = 0; this.fallSpeed = 0; this.windSpeed = 0; }
+  constructor() { this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.onGround = true; this.health = 100; this.carry = 0; this.cooldown = 0; this.flying = false; this.hurtT = 0; this.input = { x: 0, z: 0, sprint: false, jump: false }; this.yaw = 0; this.bob = 0; this.fallSpeed = 0; this.windSpeed = 0; this.boots = 1; }
   hit(dmg) { this.health = Math.max(0, this.health - dmg); this.hurtT = 0.5; }
   step(dt, tornado, truck) {
     const gh = T.height(this.pos.x, this.pos.z);
@@ -221,7 +221,7 @@ export class Walker {
       const rel = wind.sub(this.vel); const s = rel.length(); this.windSpeed = s;
       const a = rel.multiplyScalar(0.5 * AIR * s * 1.1 * 0.75 / 80);
       const rr = Math.hypot(this.pos.x - tornado.pos.x, this.pos.z - tornado.pos.z);
-      if (this.cooldown <= 0 && s > 42 && rr < tornado.core * 1.4) { this.carry = 3 + Math.random() * 3; this.theta = Math.atan2(this.pos.z - tornado.pos.z, this.pos.x - tornado.pos.x); this.orbitR = Math.max(5, rr); this.hT = Math.max(0.5, this.pos.y - tornado.pos.y); this.flying = true; }
+      if (this.cooldown <= 0 && s > 42 * this.boots && rr < tornado.core * 1.4) { this.carry = 3 + Math.random() * 3; this.theta = Math.atan2(this.pos.z - tornado.pos.z, this.pos.x - tornado.pos.x); this.orbitR = Math.max(5, rr); this.hT = Math.max(0.5, this.pos.y - tornado.pos.y); this.flying = true; }
       if (this.onGround) { const h = Math.hypot(a.x, a.z); const fric = 7; if (h < fric) { a.x = 0; a.z = 0; } else { a.x *= (h - fric) / h; a.z *= (h - fric) / h; } if (a.y < G) a.y = 0; }
       this.vel.addScaledVector(a, dt);
     }

@@ -15,7 +15,26 @@ export const UPGRADES = {
   radar: { name: 'Radar range', desc: 'See the storm from further away', cost: [900, 2000] },
   probes: { name: 'Extra probe', desc: 'One more turtle probe in the bed', cost: [1200, 2500] },
   medkits: { name: 'Extra medkit', desc: 'One more medkit in the truck', cost: [500] },
+  camcorder: { name: 'Pro camcorder', desc: 'Sharper footage: news desks pay 25% more per level', cost: [1500, 3200] },
+  boots: { name: 'Storm boots', desc: 'Heavy boots and a harness: harder for the wind to lift you', cost: [900, 2200] },
 };
+
+// ---------- daily missions ----------
+const MISSION_POOL = [
+  { id: 'film', min: 1, make: d => { const g = 12 + d * 4; return { goal: g, title: `Film ${g} seconds of the tornado`, short: `Tornado in frame`, unit: 's' }; } },
+  { id: 'close', min: 1, make: d => { const g = Math.max(250, 1100 - d * 120); return { goal: g, title: `Film the tornado from closer than ${g} ft`, short: `Closest shot`, unit: 'ft', lower: true }; } },
+  { id: 'clips', min: 1, make: d => { const g = 2 + Math.floor(d / 3); return { goal: g, title: `Bring home ${g} separate clips`, short: `Clips`, unit: '' }; } },
+  { id: 'probe', min: 2, make: d => ({ goal: 1, title: `Drop a probe and get a direct hit`, short: `Probe hits`, unit: '' }) },
+  { id: 'wind', min: 2, make: d => { const g = Math.min(165, 80 + d * 10); return { goal: g, title: `Stand on foot in ${g} mph wind`, short: `Wind on foot`, unit: 'mph' }; } },
+];
+export function makeMissions(day) {
+  const pool = MISSION_POOL.filter(m => day >= m.min); const pick = () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+  const a = pick(), b = pick();
+  return [{ id: a.id, ...a.make(day), reward: 1200 + day * 400, done: false }, { id: b.id, ...b.make(day), reward: 500 + day * 150, done: false, bonus: true }];
+}
+export function newDayLog() { return { started: false, film: 0, close: 1e9, clips: 0, probe: 0, wind: 0, footagePay: 0, probePay: 0, dataPay: 0 }; }
+export function missionValue(m, log) { return m.id === 'close' ? (log.close < 1e8 ? Math.round(log.close * 3.281) : null) : Math.floor(log[m.id]); }
+export function missionDone(m, log) { const v = missionValue(m, log); return v != null && (m.lower ? v <= m.goal : v >= m.goal); }
 export const PAINTS = [['Storm orange', 0xd8622a], ['Prairie yellow', 0xe0b12a], ['Chalk white', 0xe6e4dc], ['Night black', 0x1f2124], ['Deep teal', 0x1f6f72], ['Signal red', 0xb52a22], ['Sky blue', 0x3c78b5]];
 export const ACHIEVEMENTS = [
   ['first_tape', 'Rolling', 'Save your first tape'],
@@ -34,14 +53,18 @@ export const ACHIEVEMENTS = [
 export class Progress {
   constructor() {
     let s = {}; try { s = JSON.parse(localStorage.getItem('sl_save') || '{}'); } catch (e) { s = {}; }
-    this.cash = s.cash ?? 500; this.earned = s.earned ?? 0; this.up = { engine: 0, tires: 0, armor: 0, anchors: 0, radar: 0, probes: 0, medkits: 0, ...(s.up || {}) };
+    this.cash = s.cash ?? 500; this.earned = s.earned ?? 0; this.up = { engine: 0, tires: 0, armor: 0, anchors: 0, radar: 0, probes: 0, medkits: 0, camcorder: 0, boots: 0, ...(s.up || {}) };
     this.paint = s.paint ?? 0; this.paints = s.paints || [0]; this.look = { ...DEFAULT_LOOK, ...(s.look || {}) }; this.ach = s.ach || {}; this.onUnlock = null; this.onCash = null;
+    this.day = s.day ?? 1; this.missions = s.missions || makeMissions(this.day); this.log = { ...newDayLog(), ...(s.log || {}) };
   }
-  save() { try { localStorage.setItem('sl_save', JSON.stringify({ cash: this.cash, earned: this.earned, up: this.up, paint: this.paint, paints: this.paints, look: this.look, ach: this.ach })); } catch (e) { } }
+  save() { try { localStorage.setItem('sl_save', JSON.stringify({ cash: this.cash, earned: this.earned, up: this.up, paint: this.paint, paints: this.paints, look: this.look, ach: this.ach, day: this.day, missions: this.missions, log: this.log })); } catch (e) { } }
   addCash(n) { if (!n) return; this.cash += n; if (n > 0) this.earned += n; if (this.earned >= 10000) this.unlock('funded'); this.dirty = true; if (this.onCash) this.onCash(n); }
   unlock(id) { if (this.ach[id]) return false; this.ach[id] = Date.now(); this.save(); const a = ACHIEVEMENTS.find(x => x[0] === id); if (a && this.onUnlock) this.onUnlock(a); return true; }
   buy(k) { const u = UPGRADES[k], lvl = this.up[k]; if (lvl >= u.cost.length) return 'max'; const c = u.cost[lvl]; if (this.cash < c) return 'cash'; this.cash -= c; this.up[k]++; this.save(); if (Object.keys(UPGRADES).every(x => this.up[x] >= UPGRADES[x].cost.length)) this.unlock('loaded'); return 'ok'; }
-  stats() { const u = this.up; return { power: 1 + 0.15 * u.engine, grip: 1 + 0.08 * u.tires, armor: 1 - 0.18 * u.armor, anchors: u.anchors > 0, range: 2000 + 1000 * u.radar, probes: 3 + u.probes, medkits: 2 + u.medkits }; }
+  get pending() { const l = this.log; return Math.round(l.footagePay + l.probePay + l.dataPay); }
+  dayTotal() { return this.pending + this.missions.reduce((t, m) => t + (m.done ? m.reward : 0), 0); }
+  nextDay() { const pay = this.dayTotal(); this.addCash(pay); this.day++; this.missions = makeMissions(this.day); this.log = newDayLog(); this.save(); return pay; }
+  stats() { const u = this.up; return { film: 1 + 0.25 * (u.camcorder || 0), boots: 1 + 0.12 * (u.boots || 0), power: 1 + 0.15 * u.engine, grip: 1 + 0.08 * u.tires, armor: 1 - 0.18 * u.armor, anchors: u.anchors > 0, range: 2000 + 1000 * u.radar, probes: 3 + u.probes, medkits: 2 + u.medkits }; }
 }
 
 // ---------- helpers ----------
@@ -180,7 +203,49 @@ export class HQ {
     v.play().catch(() => { }); const t = new THREE.VideoTexture(v); t.colorSpace = THREE.SRGBColorSpace;
     this.tv.material = new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
   }
+  // ---------- end-of-day reel: today's clips back to back on the lobby TV ----------
+  playReel(tapes, info, onEnd) {
+    this.stopReel();
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 576; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    this.tv.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true;
+    this.reel = { c, x: c.getContext('2d'), tex, v, tapes: tapes.slice().sort((a, b) => a.id - b.id), i: -1, info, onEnd, t: 0, phase: 'title', url: null };
+    v.onended = () => this.nextClip(); v.onerror = () => this.nextClip();
+  }
+  nextClip() {
+    const R = this.reel; if (!R) return; if (R.url) { URL.revokeObjectURL(R.url); R.url = null; }
+    R.i++; R.t = 0;
+    if (R.i >= R.tapes.length) { R.phase = 'summary'; R.v.pause(); const f = R.onEnd; R.onEnd = null; if (f) f(); return; }
+    R.phase = 'clip'; R.url = URL.createObjectURL(R.tapes[R.i].blob); R.v.src = R.url; R.v.play().catch(() => this.nextClip());
+  }
+  skipReel() { const R = this.reel; if (!R || R.phase === 'summary') return; R.i = R.tapes.length; this.nextClip(); }
+  stopReel() { const R = this.reel; if (!R) return; R.v.pause(); if (R.url) URL.revokeObjectURL(R.url); this.reel = null; this.refreshTV(); }
+  drawReel(dt) {
+    const R = this.reel; if (!R) return; const x = R.x, W = 1024, H = 576; R.t += dt; const I = R.info;
+    const bug = () => { x.fillStyle = 'rgba(0,0,0,0.55)'; x.fillRect(W - 250, 24, 226, 44); x.fillStyle = '#e8a23a'; x.font = '900 italic 26px "Arial Black", Impact'; x.textAlign = 'right'; x.fillText('STORMLINE TV', W - 38, 56); x.textAlign = 'left'; };
+    if (R.phase === 'title') {
+      x.fillStyle = '#0d1418'; x.fillRect(0, 0, W, H); x.fillStyle = '#e8a23a'; x.font = '900 italic 64px "Arial Black", Impact'; x.fillText('DAY ' + I.day + ' · TODAY\'S TAPES', 60, 200);
+      x.fillStyle = '#c9d2d8'; x.font = '600 34px Arial'; x.fillText(R.tapes.length ? R.tapes.length + (R.tapes.length > 1 ? ' clips' : ' clip') + ' from the field' : 'No footage today', 60, 280);
+      x.font = '28px Arial'; x.fillStyle = '#8fa1ad'; x.fillText(I.missions.map(m => (m.done ? '✓ ' : '✗ ') + m.title).join('     '), 60, 360);
+      if (R.t > (R.tapes.length ? 2.6 : 3.2)) this.nextClip();
+    } else if (R.phase === 'clip') {
+      const v = R.v, tp = R.tapes[R.i];
+      if (v.readyState >= 2) x.drawImage(v, 0, 0, W, H); else { x.fillStyle = '#000'; x.fillRect(0, 0, W, H); }
+      x.fillStyle = 'rgba(10,12,14,0.78)'; x.fillRect(0, H - 104, W, 104); x.fillStyle = '#e8a23a'; x.fillRect(0, H - 104, 10, 104);
+      x.fillStyle = '#f3efe6'; x.font = '700 34px Arial'; x.fillText(`Clip ${R.i + 1} of ${R.tapes.length}  ·  ${Math.round(tp.seconds)} s`, 34, H - 58);
+      x.fillStyle = '#c9d2d8'; x.font = '26px Arial'; x.fillText(`Closest ${tp.closest < 1e8 ? Math.round(tp.closest * 3.281) + ' ft' : '-'}  ·  peak wind ${Math.round((tp.wind || 0) * 2.237)} mph  ·  worth ${money(tp.cash || 0)}`, 34, H - 22);
+      bug(); if (R.t > (tp.seconds || 10) + 3) this.nextClip();
+    } else {
+      x.fillStyle = '#0d1418'; x.fillRect(0, 0, W, H); x.fillStyle = '#e8a23a'; x.font = '900 italic 60px "Arial Black", Impact'; x.fillText('DAY ' + I.day + ' WRAP', 60, 140);
+      x.font = '600 34px Arial'; let y = 220; const line = (a, b, col = '#c9d2d8') => { x.fillStyle = col; x.textAlign = 'left'; x.fillText(a, 60, y); x.textAlign = 'right'; x.fillText(b, W - 60, y); x.textAlign = 'left'; y += 52; };
+      line('Footage sold', money(I.log.footagePay)); line('Probe data', money(I.log.probePay + I.log.dataPay));
+      I.missions.forEach(m => line((m.done ? '✓ ' : '✗ ') + (m.bonus ? 'Bonus: ' : 'Mission: ') + m.short, m.done ? money(m.reward) : '-', m.done ? '#9be07a' : '#8a8478'));
+      x.fillStyle = '#e8a23a'; x.fillRect(60, y - 30, W - 120, 3); y += 20; line('Total', money(I.total), '#f3efe6'); bug();
+    }
+    R.tex.needsUpdate = true;
+  }
   update(dt, s) { // radar screens at the desk show the live storm
+    this.drawReel(dt);
     this.rt = (this.rt || 0) - dt; if (this.rt > 0) return; this.rt = 0.25;
     for (const sc of this.radarScreens) { const c = sc.canvas.getContext('2d'); c.fillStyle = '#081014'; c.fillRect(0, 0, 256, 160); const cx = 128 + (s.tornado.pos.x - T.HQ.x) / 3000 * 256, cy = 80 + (s.tornado.pos.z - T.HQ.z) / 3000 * 160; const gr = c.createRadialGradient(cx, cy, 1, cx, cy, 40); gr.addColorStop(0, '#ff3b30'); gr.addColorStop(0.3, '#f0b030'); gr.addColorStop(1, 'rgba(60,170,80,0)'); c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, 40, 0, Math.PI * 2); c.fill(); c.fillStyle = '#4fb3ff'; c.fillRect(126, 78, 5, 5); c.fillStyle = '#9fb8a8'; c.font = '12px monospace'; c.fillText('KESTREL CO. LIVE', 8, 16); sc.tex.needsUpdate = true; }
   }
@@ -206,7 +271,7 @@ export class Panels {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     this.el = document.createElement('div'); this.el.id = 'slpanel'; document.body.appendChild(this.el);
     this.el.addEventListener('mousedown', e => e.stopPropagation()); this.open = null; this.onClose = null;
-    addEventListener('keydown', e => { if (this.open && (e.code === 'Escape' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); this.close(); } }, true);
+    addEventListener('keydown', e => { if (this.open && (e.code === 'Escape' || e.code === 'KeyE') && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); this.close(); } }, true);
   }
   show(html, side = false) { this.el.innerHTML = `<div class="card">${html}</div>`; this.el.classList.add('show'); this.el.classList.toggle('side', side); this.open = true; if (document.pointerLockElement) document.exitPointerLock(); return this.el; }
   close() { if (!this.open) return; this.el.classList.remove('show'); this.el.innerHTML = ''; this.open = null; const v = this.el.querySelector('video'); if (v) v.pause(); if (this.onClose) { const f = this.onClose; this.onClose = null; f(); } }
@@ -221,6 +286,25 @@ export async function tapesPanel(P, hq) {
   const v = el.querySelector('video'); P.wire(el);
   el.querySelectorAll('[data-play]').forEach(b => b.onclick = () => { const t = list.find(x => x.id == b.dataset.play); if (v.src) URL.revokeObjectURL(v.src); v.src = URL.createObjectURL(t.blob); v.style.display = 'block'; v.play().catch(() => { }); });
   el.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await Tapes.del(Number(b.dataset.del)); hq.refreshTV(); tapesPanel(P, hq); });
+}
+export function dayPanel(P, prog, onCollect, onGarage) {
+  const l = prog.log, ms = prog.missions;
+  const row = (a, b, sub = '', cls = '') => `<div class="row ${cls}"><div class="grow"><b>${a}</b>${sub ? `<span>${sub}</span>` : ''}</div><b>${b}</b></div>`;
+  const el = P.show(`<h2>Day ${prog.day} wrap</h2><p class="sub">Your clips are playing on the TV</p>
+    ${row('Footage sold', money(l.footagePay), l.clips + (l.clips === 1 ? ' clip' : ' clips') + ' brought home')}
+    ${row('Probe data', money(l.probePay + l.dataPay), l.probe ? l.probe + ' direct hit' + (l.probe > 1 ? 's' : '') : '')}
+    ${ms.map(m => row((m.done ? '✓ ' : '✗ ') + (m.bonus ? 'Bonus: ' : 'Mission: ') + m.title, m.done ? money(m.reward) : '-', '', m.done ? 'ach on' : '')).join('')}
+    ${row('Total to collect', money(prog.dayTotal()))}
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button data-collect>Collect ${money(prog.dayTotal())}</button></div>`);
+  el.querySelector('[data-collect]').onclick = () => { const pay = prog.nextDay(); onCollect(pay); briefingPanel(P, prog, onGarage, pay); };
+}
+export function briefingPanel(P, prog, onGarage, paid) {
+  const ms = prog.missions;
+  const el = P.show(`<h2>Day ${prog.day} briefing</h2><p class="sub">${paid != null ? `Collected ${money(paid)} · cash ${money(prog.cash)}` : `Cash ${money(prog.cash)}`}</p>
+    ${ms.map(m => `<div class="row"><div class="grow"><b>${m.bonus ? 'Bonus' : 'Mission'}: ${m.title}</b><span>Pays ${money(m.reward)} when you get home</span></div></div>`).join('')}
+    <div class="row"><div class="grow"><span>Footage and probe data are paid at the end of the day too. Drive home, then press E at the TV to wrap the day.</span></div></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="ghost" data-garage>Open the garage</button><button data-close>Head out</button></div>`);
+  P.wire(el); el.querySelector('[data-garage]').onclick = () => { P.close(); onGarage(); };
 }
 export function achievementsPanel(P, prog) {
   const rows = ACHIEVEMENTS.map(([id, name, desc]) => `<div class="row ach ${prog.ach[id] ? 'on' : ''}"><div class="grow"><b>${prog.ach[id] ? '★ ' : '☆ '}${name}</b><span>${desc}</span></div><span>${prog.ach[id] ? new Date(prog.ach[id]).toLocaleDateString() : 'locked'}</span></div>`).join('');

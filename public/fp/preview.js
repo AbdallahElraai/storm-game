@@ -6,7 +6,7 @@ import { drawGauges, drawRadar } from './truck.js';
 import { Debris } from './storm.js';
 import { Chaser, LOOK_OPTIONS } from './character.js';
 import { Gadgets, Tapes, Recorder, SLOTS } from './gadgets.js';
-import { HQ, Progress, Panels, PAINTS, money, tapesPanel, achievementsPanel, garagePanel, lockerPanel } from './hq.js';
+import { HQ, Progress, Panels, PAINTS, money, tapesPanel, achievementsPanel, garagePanel, lockerPanel, dayPanel, briefingPanel, missionValue, missionDone } from './hq.js';
 const T = globalThis.StormTerrain;
 
 const $ = (id) => document.getElementById(id);
@@ -38,14 +38,14 @@ let mode = 'walk';                  // 'drive' | 'walk'
 let yaw = Math.atan2(-6.5, -3.5), pitch = -0.12;
 let lean = 0, leanOn = false;
 let camOn = false, rec = false, zoom = 0, tape = null;
-let mdx = 0, mdy = 0, lockerView = false, deadT = 0;
+let mdx = 0, mdy = 0, lockerView = false, reelView = false, deadT = 0, missionT = 0;
 const keys = new Set();
 let locked = false;
 let stats = {};
 
 function applyProgress() {
   stats = progress.stats();
-  truck.power = stats.power; truck.gripMul = stats.grip; truck.armor = stats.armor; truck.hasAnchors = stats.anchors;
+  walker.boots = stats.boots; truck.power = stats.power; truck.gripMul = stats.grip; truck.armor = stats.armor; truck.hasAnchors = stats.anchors;
   V.setPaint(PAINTS[progress.paint][1]);
   chaser.apply(progress.look); chaser.setFirstPerson(!lockerView);
   gadgets.setLook(LOOK_OPTIONS.skin[progress.look.skin], LOOK_OPTIONS.topColor[progress.look.topColor]);
@@ -57,9 +57,9 @@ applyProgress(); restock(); gadgets.inv.medkit = 1;
 
 // ---------- input ----------
 canvas.addEventListener('click', () => { if (!locked && !panels.open) canvas.requestPointerLock(); });
-$('start').addEventListener('click', () => { $('start').parentElement.style.display = 'none'; canvas.requestPointerLock(); startAudio(); });
+$('start').addEventListener('click', () => { $('start').parentElement.style.display = 'none'; startAudio(); if (!progress.log.started) { briefingPanel(panels, progress, () => openSpot('terminal')); panels.onClose = () => { showPaused(); canvas.requestPointerLock(); }; } else canvas.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; showPaused(); });
-function showPaused() { $('paused').style.display = locked || panels.open || $('intro').style.display !== 'none' ? 'none' : 'flex'; }
+function showPaused() { $('paused').style.display = locked || panels.open || reelView || $('intro').style.display !== 'none' ? 'none' : 'flex'; }
 $('paused').addEventListener('click', () => canvas.requestPointerLock());
 document.addEventListener('mousemove', e => {
   if (!locked) return; const k = 0.0022 * (camOn ? 0.45 : 1);
@@ -77,6 +77,7 @@ document.addEventListener('mouseup', e => { if (e.button === 2) { camOn = false;
 document.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (panels.open) return;
+  if (reelView) { if (['KeyE', 'Space', 'Escape', 'Enter'].includes(e.code)) hq.skipReel(); return; }
   keys.add(e.code);
   if (e.repeat) return;
   if (e.code === 'KeyE') interact();
@@ -125,7 +126,7 @@ function takeGear() {
 }
 function openSpot(id) {
   keys.clear();
-  if (id === 'tv') tapesPanel(panels, hq);
+  if (id === 'tv') { if (progress.log.started) { endDay(); return; } tapesPanel(panels, hq); }
   if (id === 'board') achievementsPanel(panels, progress);
   if (id === 'terminal') garagePanel(panels, progress, applyProgress);
   if (id === 'supply') { restock(); gadgets.inv.medkit = Math.max(gadgets.inv.medkit, 1); toast('Truck restocked: ' + stats.probes + ' probes, ' + stats.medkits + ' medkits'); return; }
@@ -134,6 +135,19 @@ function openSpot(id) {
   showPaused();
 }
 
+async function endDay() {
+  setRec(false); reelView = true; keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); showPaused();
+  for (const m of progress.missions) if (!m.done && missionDone(m, progress.log)) m.done = true;
+  let today = []; try { today = (await Tapes.all()).filter(t => t.day === progress.day); } catch (e) { }
+  hq.playReel(today, { day: progress.day, missions: progress.missions, log: progress.log, total: progress.dayTotal() }, () => {
+    dayPanel(panels, progress, (pay) => {
+      toast('Collected ' + money(pay) + '. Day ' + progress.day + ' starts now.');
+      restock(); gadgets.inv.medkit = Math.max(gadgets.inv.medkit, 1); truck.health = 100; walker.health = 100;
+      tornado.respawnNear(new THREE.Vector3(T.HQ.x + 600, 0, T.HQ.z + 900)); hq.refreshBoards(); cashDirty = true;
+    }, () => openSpot('terminal'));
+    panels.onClose = () => { reelView = false; hq.stopReel(); showPaused(); };
+  });
+}
 let toastT = 0; function toast(t) { $('toast').textContent = t; $('toast').style.opacity = 1; toastT = 2.8; }
 let achQ = [], achT = 0;
 progress.onUnlock = (a) => { achQ.push(a); hq.refreshBoards(); };
@@ -144,13 +158,16 @@ let cashDirty = true;
 function setRec(on) {
   if (on === rec) return;
   rec = on;
-  if (on) { tape = { score: 0, closest: 1e9, wind: 0, real: recorder.start() }; return; }
+  if (on) { tape = { score: 0, closest: 1e9, wind: 0, inFrame: 0, real: recorder.start() }; return; }
   const t = tape; tape = null; if (!t) return;
-  const cash = Math.round(t.score * 14);
+  const cash = Math.round(t.score * 14 * (stats.film || 1));
   const finish = (r) => {
-    if (r && r.seconds > 1) { Tapes.put({ id: Date.now(), blob: r.blob, seconds: r.seconds, score: t.score, closest: t.closest, wind: t.wind, cash }).then(() => hq.refreshTV()).catch(() => { }); progress.unlock('first_tape'); }
-    if (cash > 0) { progress.addCash(cash); toast('Tape saved · ' + money(cash) + ' for the footage'); } else if (r && r.seconds > 1) toast('Tape saved. Get the tornado in frame to earn money.');
-    progress.save();
+    if (!r || r.seconds < 1) { if (!t.real) toast('This browser cannot record video'); return; }
+    const L = progress.log; L.clips++; L.footagePay += cash; L.film += t.inFrame; if (t.inFrame > 0.5) L.close = Math.min(L.close, t.closest);
+    Tapes.put({ id: Date.now(), day: progress.day, blob: r.blob, seconds: r.seconds, score: t.score, closest: t.closest, wind: t.wind, cash }).then(() => hq.refreshTV()).catch(() => { }); progress.unlock('first_tape');
+    const len = Math.floor(r.seconds / 60) + ':' + String(Math.round(r.seconds % 60)).padStart(2, '0');
+    toast(cash > 0 ? `Video clip saved (${len}) · worth ${money(cash)}, paid when you get home` : `Video clip saved (${len}). Get the tornado in frame to earn money.`);
+    progress.save(); cashDirty = true;
   };
   if (t.real) recorder.stop().then(finish); else finish(null);
 }
@@ -178,11 +195,17 @@ function filmScore(dt) {
   const look = world.camera.getWorldDirection(new THREE.Vector3());
   const inFrame = look.dot(to) > Math.cos(THREE.MathUtils.degToRad(world.camera.fov * 0.45));
   if (!inFrame) return 0;
+  if (tape) tape.inFrame += dt;
   const closeness = THREE.MathUtils.clamp(1.3 - d / 900, 0.05, 1.2);
   return dt * 10 * closeness * (1 + zoom);
 }
 
 // ---------- HUD ----------
+function drawMissions() {
+  const L = progress.log; const home = L.started && (hq.inside(mode === 'drive' ? truck.pos : walker.pos) || hq.inBay(truck.pos));
+  $('mission').innerHTML = `<small>Day ${progress.day}</small>` + progress.missions.map(m => { const v = missionValue(m, L); const val = v == null ? '-' : (m.unit === 'ft' ? v.toLocaleString() + ' ft' : v + (m.unit ? ' ' + m.unit : '')); return `<div class="${m.done ? 'done' : ''}"><i>${m.done ? '✓' : m.bonus ? '★' : '●'}</i>${m.title}<span>${m.done ? money(m.reward) : val + ' / ' + (m.unit === 'ft' ? m.goal.toLocaleString() + ' ft' : m.goal + (m.unit ? ' ' + m.unit : ''))}</span></div>`; }).join('')
+    + `<em>${home ? 'Home. Press E at the TV to wrap the day' : 'Today ' + money(progress.dayTotal()) + ' · collect it at HQ'}</em>`;
+}
 function hud() {
   $('cash').textContent = money(progress.cash);
   const slots = $('slots'); if (!slots.children.length) SLOTS.forEach((s, i) => { const d = document.createElement('div'); d.className = 'slot'; d.innerHTML = `<i>${i + 1}</i><b>${s.name}</b><span></span>`; slots.appendChild(d); });
@@ -251,7 +274,10 @@ function frame(now) {
   // camera
   const cam = world.camera;
   zoom += ((camOn && !frozen ? 1 : 0) - zoom) * Math.min(1, dt * 6);
-  if (lockerView) {
+  if (reelView) {
+    const tp = hq.tv.getWorldPosition(tmpV), n = hq.tv.getWorldDirection(new THREE.Vector3());
+    cam.position.set(tp.x + n.x * 3.6, T.HQ.floor + 1.3, tp.z + n.z * 3.6); cam.lookAt(tp.x, tp.y - 0.05, tp.z);
+  } else if (lockerView) {
     const H = T.HQ, sp = hq.mirrorSpot; chaser.root.position.set(sp.x, H.floor, sp.z); chaser.root.rotation.y = Math.PI * 0.08 + Math.sin(now / 1800) * 0.25;
     cam.position.set(sp.x - 0.7, H.floor + 1.45, sp.z + 3.0); cam.lookAt(sp.x - 0.75, H.floor + 1.05, sp.z);
   } else if (mode === 'drive') {
@@ -270,7 +296,7 @@ function frame(now) {
     const tumble = walker.carry > 0 ? Math.sin(now / 160) * 0.5 : 0;
     cam.rotation.set(pitch, yaw + Math.PI, Math.sin(walker.bob) * 0.006 + tumble, 'YXZ');
   }
-  const fov = lockerView ? 50 : 75 - zoom * 45 - lean * 25; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  const fov = reelView ? 48 : lockerView ? 50 : 75 - zoom * 45 - lean * 25; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
 
   // filming
   const me = mode === 'drive' ? truck.pos : walker.pos;
@@ -286,15 +312,18 @@ function frame(now) {
   // events: cash, achievements, hits
   for (const e of gadgets.events.splice(0)) {
     if (e.kind === 'toast') toast(e.text);
-    if (e.kind === 'data') progress.addCash(e.cash);
+    if (e.kind === 'data') { progress.log.dataPay += e.cash; cashDirty = true; }
     if (e.kind === 'probe_drop') toast('Probe down. Get clear before the storm arrives.');
-    if (e.kind === 'probe_hit') { progress.addCash(e.cash); progress.unlock('direct_hit'); toast('Direct hit on your probe · ' + money(e.cash) + ' · ' + Math.round(e.wind * 2.237) + ' mph'); }
+    if (e.kind === 'probe_hit') { progress.log.probePay += e.cash; progress.log.probe++; cashDirty = true; progress.unlock('direct_hit'); toast('Direct hit on your probe · ' + money(e.cash) + ' at the end of the day · ' + Math.round(e.wind * 2.237) + ' mph'); }
     if (e.kind === 'probe_lost') { world.scene.remove(e.probe.mesh); world.scene.add(e.probe.mesh); debris.adopt(e.probe.mesh, 'probe', new THREE.Vector3(0, 12, 0)); toast('The storm ripped a probe loose'); }
     if (e.kind === 'medkit') { progress.unlock('medic'); toast('Patched up'); }
   }
   for (const e of debris.events.splice(0)) { if (e.who === 'you') { progress.unlock('debris_hit'); toast('Hit by a flying ' + ({ hay: 'hay bale', board: 'fence board', sheet: 'roof sheet', trash: 'trash can', probe: 'probe' }[e.type] || e.type) + ' · -' + Math.round(e.dmg) + ' health'); } }
   if (dist < 305) progress.unlock('close_1000'); if (dist < 91) progress.unlock('close_300');
   if (mode === 'walk' && windMph > 150) progress.unlock('wind_150');
+  if (mode === 'walk' && walker.health > 0) progress.log.wind = Math.max(progress.log.wind, windMph);
+  if (!progress.log.started && !hq.inside(me) && !hq.inBay(me)) { progress.log.started = true; toast('Day ' + progress.day + ' is on. Come back to HQ to get paid.'); }
+  missionT -= dt; if (missionT <= 0) { missionT = 0.5; drawMissions(); for (const m of progress.missions) if (!m.done && missionDone(m, progress.log)) { m.done = true; progress.save(); achQ.push(['', (m.bonus ? 'Bonus done: ' : 'Mission done: ') + m.short, money(m.reward) + ' waiting for you at HQ']); } }
   if (walker.landed) { walker.landed = false; if (walker.health > 0) progress.unlock('airborne'); }
   if (truck.lifted > 1) progress.unlock('truck_air');
   saveT -= dt; if (progress.dirty && saveT <= 0) { progress.dirty = false; saveT = 5; progress.save(); }
@@ -323,18 +352,18 @@ function frame(now) {
   $('wnd').textContent = Math.round(windMph) + ' mph';
   $('hp').style.width = truck.health + '%'; $('me').style.width = walker.health + '%';
   $('ftg').textContent = tape ? Math.floor(tape.score) : 0;
-  $('cam').style.opacity = zoom > 0.05 ? Math.min(1, zoom * 1.4) : 0; $('recdot').style.visibility = rec && (now % 1000 < 600) ? 'visible' : 'hidden';
-  $('hud').style.opacity = lockerView ? 0 : 1 - zoom;
+  $('cam').style.opacity = zoom > 0.05 ? Math.min(1, zoom * 1.4) : 0; $('recdot').style.visibility = rec && (now % 1000 < 600) ? 'visible' : 'hidden'; { const sec = rec && recorder.active ? (performance.now() - recorder.t0) / 1000 : 0; $('rectime').textContent = rec ? 'REC ' + Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60)).padStart(2, '0') + ' / 0:30' : 'STBY'; }
+  $('hud').style.opacity = lockerView || reelView ? 0 : 1 - zoom; $('mission').style.opacity = lockerView || reelView || zoom > 0.5 ? 0 : 1;
   document.body.classList.toggle('danger', dist < 200);
   hurtFlash = Math.max(0, hurtFlash - dt * 2); $('hurt').style.opacity = Math.max(hurtFlash, walker.health < 35 && mode === 'walk' ? 0.35 : 0);
   let prompt = '';
   if (!frozen) {
     if (mode === 'drive') prompt = Math.abs(truck.speed) < 2 ? 'E  get out' + (truck.hasAnchors ? (truck.anchored ? '   ·   G  anchors up' : '   ·   G  anchors down') : '') : (truck.anchored ? 'Anchored' : '');
-    else { const spot = hq.spotNear(walker.pos); if (spot) prompt = spot.text; else if (gadgets.nearProbe(walker.pos)) prompt = 'E  pick up the probe'; else if (walker.pos.distanceTo(bedPoint()) < 2.6) prompt = 'T  take gear from the bed'; else if (walker.pos.distanceTo(truck.pos) < 4.5) prompt = 'E  get in'; }
+    else { const spot = hq.spotNear(walker.pos); if (spot) prompt = spot.id === 'tv' && progress.log.started ? 'E  end the day: watch today\'s clips and get paid' : spot.text; else if (gadgets.nearProbe(walker.pos)) prompt = 'E  pick up the probe'; else if (walker.pos.distanceTo(bedPoint()) < 2.6) prompt = 'T  take gear from the bed'; else if (walker.pos.distanceTo(truck.pos) < 4.5) prompt = 'E  get in'; }
   }
   $('prompt').textContent = prompt;
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
-  if (achT > 0) { achT -= dt; if (achT <= 0) $('ach').style.opacity = 0; } else if (achQ.length) { const a = achQ.shift(); $('achname').textContent = a[1]; $('achdesc').textContent = a[2]; $('ach').style.opacity = 1; achT = 3.5; }
+  if (achT > 0) { achT -= dt; if (achT <= 0) $('ach').style.opacity = 0; } else if (achQ.length) { const a = achQ.shift(); $('achkind').textContent = a[0] ? 'Achievement' : 'Mission'; $('achname').textContent = a[1]; $('achdesc').textContent = a[2]; $('ach').style.opacity = 1; achT = 3.5; }
   hudT -= dt; if (hudT <= 0 || cashDirty) { hudT = 0.25; cashDirty = false; hud(); }
 
   // audio
