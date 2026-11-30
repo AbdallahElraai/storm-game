@@ -89,7 +89,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM' && mode === 'drive') leanOn = !leanOn;
   if (e.code === 'KeyR') { truck.reset(); }
   if (e.code === 'KeyN') { tornado.respawnNear(truck.pos); toast('A new storm is forming'); }
-  if (e.code === 'KeyQ') { const order = ['low', 'medium', 'high']; const q = order[(order.indexOf(world.quality) + 1) % 3]; world.setQuality(q); localStorage.setItem('sl_quality', q); toast('Graphics: ' + q); }
+  if (e.code === 'KeyQ') { const order = ['low', 'medium', 'high']; const q = order[(order.indexOf(world.quality) + 1) % 3]; world.setQuality(q); localStorage.setItem('sl_quality', q); autoQ = false; localStorage.setItem('sl_qmanual', '1'); toast('Graphics: ' + q + ' (auto off)'); }
   if (e.code === 'KeyH') $('help').classList.toggle('hide');
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -214,6 +214,7 @@ function hud() {
 }
 
 // ---------- main loop ----------
+let autoQ = localStorage.getItem('sl_qmanual') !== '1', slowT = 0;
 const FIXED = 1 / 120; let acc = 0, last = performance.now(), fpsT = 0, fpsN = 0, fps = 60, radarT = 0, stepN = 0, hudT = 0, repairToast = false;
 const leanQ = new THREE.Quaternion(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), eye = new THREE.Vector3(), tmpV = new THREE.Vector3(), tmpW = new THREE.Vector3();
 const storm = { x: 0, z: 0, vx: 0, vz: 0 };
@@ -223,7 +224,9 @@ let hurtFlash = 0, saveT = 5;
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.05, (now - last) / 1000); last = now;
-  fpsT += dt; fpsN++; if (fpsT > 0.5) { fps = fpsN / fpsT; fpsT = 0; fpsN = 0; $('fps').textContent = Math.round(fps) + ' fps · ' + world.quality; }
+  fpsT += dt; fpsN++; if (fpsT > 0.5) { fps = fpsN / fpsT; fpsT = 0; fpsN = 0; $('fps').textContent = Math.round(fps) + ' fps · ' + world.quality + (autoQ ? ' auto' : '');
+    // auto graphics: step down after 3 s of choppy frames, so the game stays smooth on slower computers and phones
+    if (autoQ && !panels.open && !reelView && !document.hidden && world.quality !== 'low') { slowT = fps < 42 ? slowT + 0.5 : Math.max(0, slowT - 0.5); if (slowT >= 3) { slowT = 0; const q = world.quality === 'high' ? 'medium' : 'low'; world.setQuality(q); localStorage.setItem('sl_quality', q); toast('Graphics lowered to ' + q + ' to keep it smooth. Q changes it.'); } } }
   const frozen = panels.open;
 
   // controls
