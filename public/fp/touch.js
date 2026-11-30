@@ -1,5 +1,5 @@
 // Stormline touch controls: a stick on the left, drag anywhere on the right to look, and big buttons for the rest.
-export const isTouch = () => (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) && !/[?&]desktop/.test(location.search);
+export const isTouch = () => /[?&]touch/.test(location.search) || ((matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) && !/[?&]desktop/.test(location.search));
 
 const BTN = [
   // id, label, which side group, shown when

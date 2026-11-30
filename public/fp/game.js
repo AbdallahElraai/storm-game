@@ -109,16 +109,17 @@ applyProgress(); restock(); gadgets.inv.medkit = 1;
 // ---------- input ----------
 const active = () => (TOUCH ? !panels.open && started : locked);
 let started = false;
-canvas.addEventListener('click', () => { if (!TOUCH && !locked && !panels.open && started) canvas.requestPointerLock(); });
+function lockPointer() { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } }
+canvas.addEventListener('click', () => { if (!TOUCH && !locked && !panels.open && started) lockPointer(); });
 $('start').addEventListener('click', () => {
   $('intro').style.display = 'none'; started = true; startAudio();
   if (TOUCH) { try { document.documentElement.requestFullscreen?.().catch(() => { }); screen.orientation?.lock?.('landscape').catch(() => { }); } catch (e) { } touch.show(true); }
-  const go = () => { showPaused(); if (!TOUCH) canvas.requestPointerLock(); };
+  const go = () => { showPaused(); if (!TOUCH) lockPointer(); };
   if (!progress.log.started) { briefingPanel(panels, progress, () => openSpot('terminal')); panels.onClose = go; } else go();
 });
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; showPaused(); });
 function showPaused() { $('paused').style.display = TOUCH || locked || panels.open || reelView || !started ? 'none' : 'flex'; if (touch) touch.show(started && !panels.open && !reelView); }
-$('paused').addEventListener('click', () => canvas.requestPointerLock());
+$('paused').addEventListener('click', () => lockPointer());
 function look(dx, dy, k) {
   yaw -= dx * k; pitch -= dy * k;
   pitch = THREE.MathUtils.clamp(pitch, -1.35, 1.35);
@@ -206,7 +207,7 @@ function wantSeat(order) {
   if (free == null) { toast('The truck is full'); return; }
   pendingSeat = free; net.seat(free);
 }
-let pendingSeat = -1;
+let pendingSeat = -1, parkPending = false;
 function leaveTruck() {
   if (seat === 0 && Math.abs(truck.speed) > 4) { toast('Slow down before you get out'); return; }
   if (seat >= 0 && seat !== 0 && Math.abs(truck.speed) > 9) { toast('Too fast to jump out'); return; }
@@ -268,7 +269,7 @@ async function endDay(by) {
   if (panels.open) { panels.onClose = null; panels.close(); }
   if (inTruck()) { unmountSeat(); }
   if (!hq.inside(walker.pos)) { walker.pos.set(T.HQ.x + 2 + Math.random() * 2, T.HQ.floor, T.HQ.z + 4 + Math.random() * 2); walker.vel.set(0, 0, 0); }
-  if (iRunStorm()) { if (net) net.send({ t: 'unseatall' }); parkInBay(); truck.health = 100; }
+  if (iRunStorm()) { if (net) { net.send({ t: 'unseatall' }); parkPending = true; } parkInBay(); truck.health = 100; }
   if (by && by !== progress.name) toast(by + ' wrapped the day at the TV');
   showPaused();
   if (!progress.client) for (const m of progress.missions) if (!m.done && missionDone(m, progress.log)) m.done = true;
@@ -425,6 +426,7 @@ if (net) {
     if (mine >= 0 && mine !== seat) { if (seat >= 0) unmountSeat(); mountSeat(mine); }
     else if (mine < 0 && seat >= 0) unmountSeat();
     pendingSeat = -1; drawCrew();
+    if (parkPending && net.isHost && !net.seats.some(Boolean)) { parkPending = false; parkInBay(); truck.health = 100; } // the truck comes home once nobody is driving it
   });
   net.on('seatno', () => { if (pendingSeat >= 0) { pendingSeat = -1; toast('Someone just took that seat. Press E again.'); } });
   net.on('op', m => { if (!net.isHost) return; if (m.o.k === 'collect') collect(); else progress.applyOp(m.o); });
@@ -706,7 +708,7 @@ else $('introsub').textContent = 'Solo · you start at the HQ garage';
 $('intro').style.display = 'flex';
 drawCrew();
 requestAnimationFrame(frame);
-window.SL = { rec: setRec, endDay: callEndDay, world, truck, tornado, walker, debris, gadgets, hq, progress, chaser, net, remotes, look(y, p) { yaw = y; pitch = p; }, enter: () => wantSeat([0, 1, 2, 3]), exit: leaveTruck, seat: (i) => wantSeat([i]), spot: openSpot, get mode() { return inTruck() ? 'drive' : 'walk'; }, get seat() { return seat; } };
+window.SL = { rec: setRec, endDay: callEndDay, world, truck, tornado, walker, debris, gadgets, hq, progress, chaser, net, remotes, look(y, p) { yaw = y; pitch = p; }, enter: () => wantSeat([0, 1, 2, 3]), exit: leaveTruck, sit: (i) => wantSeat([i]), spot: openSpot, get mode() { return inTruck() ? 'drive' : 'walk'; }, get seat() { return seat; } };
 
 // ---------- lobby ----------
 function lobby(err) {
