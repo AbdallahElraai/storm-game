@@ -244,7 +244,7 @@ function frame(now) {
   // your body
   if (mode === 'walk') {
     const f = tmpV.set(Math.sin(yaw), 0, Math.cos(yaw));
-    if (!lockerView) { chaser.root.position.set(walker.pos.x - f.x * 0.16, walker.pos.y, walker.pos.z - f.z * 0.16); chaser.root.rotation.y = yaw; }
+    if (!lockerView) { const back = 0.2 + Math.max(0, -pitch) * 0.35; chaser.root.position.set(walker.pos.x - f.x * back, walker.pos.y, walker.pos.z - f.z * back); chaser.root.rotation.y = yaw; }
     chaser.animate(dt, walker.carry > 0 || (walker.flying && !walker.onGround && walker.vel.length() > 8) ? 'fly' : 'walk', Math.hypot(walker.vel.x, walker.vel.z));
   } else chaser.animate(dt, 'sit');
 
