@@ -1,0 +1,13 @@
+{
+  "name": "stormline",
+  "version": "1.0.0",
+  "description": "Co-op online storm-chasing game for 1 to 8 players in the browser.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/sim-test.js && node test/multiplayer-test.js"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}

@@ -1,0 +1,10 @@
+# Render Blueprint: one free Node web service in Frankfurt (closest Render region to Cairo).
+services:
+  - type: web
+    name: stormline
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: "true"
+    startCommand: node server.js
+    healthCheckPath: /health
