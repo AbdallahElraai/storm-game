@@ -394,7 +394,7 @@ export class FPWorld {
     const posts = [], rails = [];
     const L = T.HALF - 30;
     const skip = (z) => Math.abs(z - T.ROAD_Z2) < 14 || T.farms.some(f => Math.abs(z - f.z) < 8 && Math.abs(f.x) < 80);
-    for (const side of [-1, 1]) for (let z = -L; z < L; z += 3.2) { if (skip(z) || skip(z + 3.2)) continue; if (side < 0 && z > T.HQ.z - T.HQ.hz - 4 && z < T.HQ.z + T.HQ.hz + 2) continue; // gap for the HQ driveway posts.push([side * 10.5, z]); rails.push([side * 10.5, z + 1.6]); }
+    for (const side of [-1, 1]) for (let z = -L; z < L; z += 3.2) { if (skip(z) || skip(z + 3.2)) continue; if (side < 0 && z > T.HQ.z - T.HQ.hz - 4 && z < T.HQ.z + T.HQ.hz + 2) continue; /* gap for the HQ driveway */ posts.push([side * 10.5, z]); rails.push([side * 10.5, z + 1.6]); }
     for (const side of [-1, 1]) for (let x = -L; x < L; x += 3.2) { if (Math.abs(x) < 14) continue; posts.push([x, T.ROAD_Z2 + side * 10.5, 1]); rails.push([x + 1.6, T.ROAD_Z2 + side * 10.5, 1]); }
     const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 1.3, 0.13).translate(0, 0.62, 0), wood, posts.length);
     const rm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.12, 3.2), wood, rails.length * 2);
